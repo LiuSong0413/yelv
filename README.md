@@ -4,7 +4,7 @@
 
 # 夜律
 
-深色界面的 Android 本地音乐播放器。当前版本 1.11。
+深色界面的 Android 本地音乐播放器。当前版本 1.12。
 
 [![MIT](https://img.shields.io/badge/license-MIT-1DB954)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0+-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
@@ -17,7 +17,7 @@
 
 ## 界面
 
-夜律 1.11 在真机上的界面。封面和曲目属于各自权利人。
+夜律 1.12 在真机上的界面。封面和曲目属于各自权利人。
 
 <table>
   <tr>
