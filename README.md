@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/icon.png" width="220" alt="夜律">
+
 # 夜律
 
 深色界面的 Android 本地音乐播放器。当前版本 1.11。
