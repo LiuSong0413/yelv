@@ -4,6 +4,21 @@ Android 本地音乐播放器。扫描本机曲库，带歌词、均衡器、播
 
 应用内数据只留在本机：播放记录、歌单、设置都存在本地，不上传账号。
 
+## 界面
+
+夜律 1.11 在真机上的界面。封面和曲目属于各自权利人。
+
+<p>
+  <img src="docs/screenshots/home.png" width="180" alt="首页" />
+  <img src="docs/screenshots/player.png" width="180" alt="正在播放" />
+  <img src="docs/screenshots/library.png" width="180" alt="媒体库" />
+</p>
+<p>
+  <img src="docs/screenshots/albums.png" width="180" alt="专辑" />
+  <img src="docs/screenshots/discover.png" width="180" alt="发现" />
+  <img src="docs/screenshots/settings.png" width="180" alt="设置" />
+</p>
+
 ## 功能
 
 - 扫描本机音乐，按专辑、艺人、文件夹浏览，支持搜索、收藏、自建歌单和听歌排行
