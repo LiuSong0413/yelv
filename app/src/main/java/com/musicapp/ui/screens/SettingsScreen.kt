@@ -132,6 +132,12 @@ fun SettingsScreen(mainVm: MainViewModel, navController: NavHostController) {
                 Text("设置", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
         }
+        item { SettingsSection("用户") }
+        item {
+            SettingsRow("ID 与头像", settings.userId.ifBlank { "未设置" }) {
+                navController.navigate(com.musicapp.ui.Routes.PROFILE)
+            }
+        }
         item { SettingsSection("扫描过滤") }
         item {
             SettingsRow("最短时长", "${settings.minDurationSec} 秒") { picker = "duration" }

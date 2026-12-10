@@ -74,6 +74,7 @@ import com.musicapp.ui.screens.HomeScreen
 import com.musicapp.ui.screens.LibraryScreen
 import com.musicapp.ui.screens.OnlineDetailScreen
 import com.musicapp.ui.screens.PlayerScreen
+import com.musicapp.ui.screens.ProfileScreen
 import com.musicapp.ui.screens.PlaylistDetailScreen
 import com.musicapp.ui.screens.RankingScreen
 import com.musicapp.ui.screens.SearchScreen
@@ -99,6 +100,7 @@ object Routes {
     const val FOLDER = "folder/{path}"
     const val ONLINE = "online/{itemId}"
     const val RANKING = "ranking"
+    const val PROFILE = "profile"
     fun library(tab: Int = 0) = LIBRARY
     fun album(id: Long) = "album/$id"
     fun artist(id: Long) = "artist/$id"
@@ -301,6 +303,7 @@ fun MusicApp() {
                         }
                         composable(Routes.PLAYER) { PlayerScreen(mainVm, navController) }
                         composable(Routes.SETTINGS) { SettingsScreen(mainVm, navController) }
+                        composable(Routes.PROFILE) { ProfileScreen(mainVm, navController) }
                         composable(Routes.RANKING) { RankingScreen(mainVm, navController) }
                         composable(Routes.EQUALIZER) { EqualizerScreen(mainVm, navController) }
                     }

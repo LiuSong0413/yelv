@@ -29,6 +29,8 @@ data class Settings(
     val sidecarDir: String = "",
     val crossfadeSec: Int = 4,
     val scanFolders: Set<String> = emptySet(),
+    val userId: String = "",
+    val avatarIndex: Int = 0,
 )
 
 @Singleton
@@ -51,6 +53,8 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
         val SIDECAR_DIR = stringPreferencesKey("sidecar_dir")
         val CROSSFADE = intPreferencesKey("crossfade_sec")
         val SCAN_FOLDERS = stringPreferencesKey("scan_folders")
+        val USER_ID = stringPreferencesKey("user_id")
+        val AVATAR = intPreferencesKey("avatar_index")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { p ->
@@ -69,6 +73,8 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
             sidecarDir = p[Keys.SIDECAR_DIR] ?: "",
             crossfadeSec = p[Keys.CROSSFADE] ?: 4,
             scanFolders = (p[Keys.SCAN_FOLDERS] ?: "").split('\n').filter { it.isNotBlank() }.toSet(),
+            userId = p[Keys.USER_ID] ?: "",
+            avatarIndex = p[Keys.AVATAR] ?: 0,
         )
     }
 
@@ -121,4 +127,10 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
     suspend fun setScanFolders(paths: Set<String>) = context.dataStore.edit {
         it[Keys.SCAN_FOLDERS] = paths.joinToString("\n")
     }
+
+    suspend fun setUserId(id: String) = context.dataStore.edit {
+        it[Keys.USER_ID] = id.trim().take(20)
+    }
+
+    suspend fun setAvatar(index: Int) = context.dataStore.edit { it[Keys.AVATAR] = index }
 }

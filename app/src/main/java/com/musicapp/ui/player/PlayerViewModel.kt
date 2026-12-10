@@ -10,7 +10,6 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.musicapp.data.model.Song
 import com.musicapp.data.repo.MusicLibrary
-import com.musicapp.data.repo.PlaylistRepository
 import com.musicapp.lyrics.LyricLine
 import com.musicapp.lyrics.LyricsRepository
 import com.musicapp.playback.PlaybackConnection
@@ -86,7 +85,6 @@ class PlayerViewModel @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val connection: PlaybackConnection,
     private val library: MusicLibrary,
-    private val playlistRepo: PlaylistRepository,
     private val lyricsRepo: LyricsRepository,
     private val settingsStore: com.musicapp.data.prefs.SettingsStore,
 ) : ViewModel() {
@@ -197,9 +195,6 @@ class PlayerViewModel @Inject constructor(
             lastMediaId = item?.mediaId
             lyricsMediaId = null
             _lyrics.value = emptyList()
-            if (item != null && c.playWhenReady) {
-                viewModelScope.launch { playlistRepo.recordPlay(item.mediaId) }
-            }
             saveSession()
         }
         if (song != null && lyricsMediaId != song.mediaId) {
@@ -263,13 +258,9 @@ class PlayerViewModel @Inject constructor(
         val c = controller ?: return
         if (songs.isEmpty()) return
         queueDirty = true
-        val replay = c.currentMediaItem?.mediaId == songs[startIndex].mediaId
         c.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0)
         c.prepare()
         c.playWhenReady = true
-        if (replay) {
-            viewModelScope.launch { playlistRepo.recordPlay(songs[startIndex].mediaId) }
-        }
     }
 
     fun playSongsShuffled(songs: List<Song>) {

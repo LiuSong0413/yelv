@@ -3,6 +3,7 @@ package com.musicapp.playback
 import android.content.Intent
 import android.os.Binder
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -25,8 +26,12 @@ import com.musicapp.ui.player.toMediaItem
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,6 +68,12 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private var mediaSession: MediaLibrarySession? = null
+    private var listenJob: Job? = null
+    private var listenMediaId: String? = null
+    private var historyId = -1L
+    private var listenGen = 0
+    private var pendingListenMs = 0L
+    private var lastListenMark = 0L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var rawPlayer: ExoPlayer? = null
     private var crossfade: CrossfadeController? = null
@@ -121,14 +132,22 @@ class PlaybackService : MediaLibraryService() {
                 if (isPlaying && player.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
                     equalizerManager.attach(player.audioSessionId)
                 }
+                if (isPlaying) ensureListen(player.currentMediaItem?.mediaId) else pauseListen()
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     sleepTimer.onTrackEnded()
                 }
+                onTrackChanged(player, mediaItem?.mediaId, reason)
             }
         })
+        listenJob = scope.launch {
+            while (isActive) {
+                delay(1000)
+                tickListen(player)
+            }
+        }
         mediaSession = MediaLibrarySession.Builder(this, sessionPlayer, LibraryCallback())
             .build()
         setMediaNotificationProvider(
@@ -167,6 +186,12 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        val row = historyId
+        val leftover = pendingListenMs
+        pendingListenMs = 0
+        if (row > 0 && leftover > 0) {
+            runBlocking(Dispatchers.IO) { playlistRepo.addListen(row, leftover) }
+        }
         scope.cancel()
         runCatching { unregisterReceiver(btReceiver) }
         crossfade?.release()
@@ -244,6 +269,66 @@ class PlaybackService : MediaLibraryService() {
                 null,
             )
         }
+    }
+
+    private fun onTrackChanged(player: Player, mediaId: String?, reason: Int) {
+        val sameSong = mediaId != null && mediaId == listenMediaId && historyId > 0
+        val queueEdit = reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
+            sameSong && player.currentPosition > 1_500
+        if (queueEdit) return
+        finishListen()
+        listenMediaId = mediaId
+        if (player.isPlaying) ensureListen(mediaId)
+    }
+
+    private fun ensureListen(mediaId: String?) {
+        if (mediaId.isNullOrBlank() || historyId >= 0) return
+        historyId = 0
+        val gen = listenGen
+        scope.launch {
+            val id = playlistRepo.recordPlay(mediaId)
+            if (gen == listenGen && listenMediaId == mediaId) {
+                historyId = id
+                flushListen()
+            }
+        }
+    }
+
+    private fun pauseListen() {
+        flushListen()
+        lastListenMark = 0
+    }
+
+    private fun finishListen() {
+        flushListen()
+        listenGen++
+        historyId = -1
+        pendingListenMs = 0
+        lastListenMark = 0
+    }
+
+    private fun tickListen(player: Player) {
+        if (!player.isPlaying) {
+            lastListenMark = 0
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (lastListenMark == 0L) {
+            lastListenMark = now
+            return
+        }
+        val delta = now - lastListenMark
+        lastListenMark = now
+        if (delta in 1..2_500) pendingListenMs += delta
+        if (pendingListenMs >= 4_000) flushListen()
+    }
+
+    private fun flushListen() {
+        val id = historyId
+        val delta = pendingListenMs
+        if (delta <= 0 || id <= 0) return
+        pendingListenMs = 0
+        scope.launch { playlistRepo.addListen(id, delta) }
     }
 
     private fun browsable(id: String, title: String, subtitle: String? = null): MediaItem =

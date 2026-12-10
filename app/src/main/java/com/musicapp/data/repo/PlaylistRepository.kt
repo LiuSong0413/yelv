@@ -2,6 +2,7 @@ package com.musicapp.data.repo
 
 import com.musicapp.data.local.AppDatabase
 import com.musicapp.data.local.FavoriteEntity
+import com.musicapp.data.local.ListenSummary
 import com.musicapp.data.local.PlaylistEntity
 import com.musicapp.data.local.PlaylistSongRef
 import com.musicapp.data.model.Song
@@ -10,6 +11,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class SongRank(val song: Song, val count: Int, val listenMs: Long)
 
 @Singleton
 class PlaylistRepository @Inject constructor(
@@ -73,15 +76,26 @@ class PlaylistRepository @Inject constructor(
         db.playlistDao().updateRefs(mediaIds.mapIndexed { i, id -> refs.getValue(id).copy(position = i) })
     }
 
-    suspend fun recordPlay(mediaId: String) {
+    suspend fun recordPlay(mediaId: String): Long {
         val now = System.currentTimeMillis()
         db.recentPlayDao().record(mediaId, now)
-        db.playHistoryDao().insert(com.musicapp.data.local.PlayHistoryEntity(mediaId = mediaId, playedAt = now))
+        return db.playHistoryDao().insert(
+            com.musicapp.data.local.PlayHistoryEntity(mediaId = mediaId, playedAt = now),
+        )
     }
 
-    fun ranking(since: Long): Flow<List<Pair<Song, Int>>> =
+    suspend fun addListen(historyId: Long, deltaMs: Long) {
+        if (historyId <= 0 || deltaMs <= 0) return
+        db.playHistoryDao().addListen(historyId, deltaMs.coerceAtMost(15_000))
+    }
+
+    fun summary(since: Long): Flow<ListenSummary> = db.playHistoryDao().observeSummary(since)
+
+    fun ranking(since: Long): Flow<List<SongRank>> =
         db.playHistoryDao().observeRanking(since).combine(library.state) { rows, lib ->
-            rows.mapNotNull { r -> lib.songByMediaId[r.mediaId]?.let { it to r.cnt } }
+            rows.mapNotNull { r ->
+                lib.songByMediaId[r.mediaId]?.let { SongRank(it, r.cnt, r.listenMs) }
+            }
         }
 
     suspend fun purgeMedia(mediaId: String) {

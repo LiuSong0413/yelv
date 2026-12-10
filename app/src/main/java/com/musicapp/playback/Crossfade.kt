@@ -42,8 +42,20 @@ class CrossfadeController(
         scope.launch {
             settingsStore.settings.first()
             while (isActive) {
-                delay(50)
-                tickFadeOut()
+                val ms = crossfadeMs
+                val duration = main.duration
+                val remain = if (duration > 0 && duration != androidx.media3.common.C.TIME_UNSET) {
+                    duration - main.currentPosition
+                } else {
+                    Long.MAX_VALUE
+                }
+                val nearEnd = ms > 0 && main.isPlaying && remain <= ms + 1_000
+                if (!nearEnd && fadingOut && allowFade()) {
+                    fadingOut = false
+                    main.volume = 1f
+                }
+                if (nearEnd) tickFadeOut()
+                delay(if (nearEnd) 50 else 400)
             }
         }
     }

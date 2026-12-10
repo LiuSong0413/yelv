@@ -44,9 +44,12 @@ data class PlayHistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val mediaId: String,
     val playedAt: Long,
+    val listenMs: Long = 0,
 )
 
-data class RankedCount(val mediaId: String, val cnt: Int)
+data class RankedCount(val mediaId: String, val cnt: Int, val listenMs: Long)
+
+data class ListenSummary(val plays: Int, val listenMs: Long, val songs: Int)
 
 @Dao
 interface PlaylistDao {
@@ -129,13 +132,22 @@ interface RecentPlayDao {
 @Dao
 interface PlayHistoryDao {
     @Insert
-    suspend fun insert(e: PlayHistoryEntity)
+    suspend fun insert(e: PlayHistoryEntity): Long
+
+    @Query("UPDATE play_history SET listenMs = listenMs + :delta WHERE id = :id")
+    suspend fun addListen(id: Long, delta: Long)
 
     @Query(
-        "SELECT mediaId, COUNT(*) AS cnt FROM play_history WHERE playedAt >= :since " +
-            "GROUP BY mediaId ORDER BY cnt DESC, MAX(playedAt) DESC LIMIT 50"
+        "SELECT mediaId, COUNT(*) AS cnt, SUM(listenMs) AS listenMs FROM play_history WHERE playedAt >= :since " +
+            "GROUP BY mediaId ORDER BY cnt DESC, listenMs DESC, MAX(playedAt) DESC LIMIT 100"
     )
     fun observeRanking(since: Long): Flow<List<RankedCount>>
+
+    @Query(
+        "SELECT COUNT(*) AS plays, COALESCE(SUM(listenMs), 0) AS listenMs, COUNT(DISTINCT mediaId) AS songs " +
+            "FROM play_history WHERE playedAt >= :since"
+    )
+    fun observeSummary(since: Long): Flow<ListenSummary>
 
     @Query("DELETE FROM play_history WHERE mediaId = :mediaId")
     suspend fun purgeMedia(mediaId: String)
@@ -143,7 +155,7 @@ interface PlayHistoryDao {
 
 @Database(
     entities = [PlaylistEntity::class, PlaylistSongRef::class, FavoriteEntity::class, RecentPlayEntity::class, PlayHistoryEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {

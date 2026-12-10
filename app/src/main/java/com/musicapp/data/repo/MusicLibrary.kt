@@ -34,18 +34,23 @@ class MusicLibrary @Inject constructor(
     private val settingsStore: com.musicapp.data.prefs.SettingsStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scanGen = 0
     private val _state = MutableStateFlow(LibraryState())
     val state: StateFlow<LibraryState> = _state.asStateFlow()
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
     fun refresh(minDurationMs: Long, minSizeBytes: Long, sortOrder: String, scanFolders: Set<String>) {
+        val gen = ++scanGen
+        val wanted = scanFolders.map(::normFolder).filter { it.isNotEmpty() }.toSet()
         scope.launch {
             _refreshing.value = true
+            try {
             val start = android.os.SystemClock.elapsedRealtime()
             val sidecarDir = settingsStore.settings.first().sidecarDir
             val allSongs = scanner.scanSongs(minDurationMs, minSizeBytes, sortOrder).map { mergeInfo(it, sidecarDir) }
-            val songs = if (scanFolders.isEmpty()) allSongs else allSongs.filter { it.folder in scanFolders }
+            if (gen != scanGen) return@launch
+            val songs = if (wanted.isEmpty()) allSongs else allSongs.filter { normFolder(it.folder) in wanted }
             val albums = songs.groupBy { it.albumId }.map { (id, list) ->
                 Album(id, list[0].album, list[0].artist, list[0].artistId, list.size, list.maxOf { it.year }, list[0].id)
             }.sortedBy { it.title }
@@ -63,11 +68,16 @@ class MusicLibrary @Inject constructor(
             }.sortedBy { it.name }
             val folders = folderList(songs)
             val allFolders = folderList(allSongs)
+            if (gen != scanGen) return@launch
             _state.value = LibraryState(songs, albums, artists, folders, allFolders, songs.associateBy { it.mediaId }, true)
             android.util.Log.i("MusicLibrary", "scan ${songs.size} songs in ${android.os.SystemClock.elapsedRealtime() - start}ms")
-            _refreshing.value = false
+            } finally {
+                if (gen == scanGen) _refreshing.value = false
+            }
         }
     }
+
+    private fun normFolder(path: String) = path.trim().trimEnd('\\', '/')
 
     fun songsOfAlbum(albumId: Long): List<Song> =
         _state.value.songs.filter { it.albumId == albumId }.sortedWith(compareBy({ it.track }, { it.title }))
@@ -75,6 +85,7 @@ class MusicLibrary @Inject constructor(
     fun songsOfArtist(artistId: Long): List<Song> {
         val name = _state.value.artists.find { it.id == artistId }?.name ?: return emptyList()
         return _state.value.songs.filter { it.artist.equals(name, ignoreCase = true) }
+            .sortedWith(compareBy({ it.album }, { it.track }, { it.title }))
     }
 
     fun songsInFolder(path: String): List<Song> =

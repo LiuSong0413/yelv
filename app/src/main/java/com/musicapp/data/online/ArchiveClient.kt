@@ -43,9 +43,9 @@ class ArchiveClient @Inject constructor() {
             val d = docs.getJSONObject(i)
             OnlineItem(
                 id = d.getString("identifier"),
-                title = d.optString("title", d.getString("identifier")),
-                creator = d.optString("creator", "未知艺人"),
-                collection = d.optString("collection", ""),
+                title = text(d, "title", d.getString("identifier")),
+                creator = text(d, "creator", "未知艺人"),
+                collection = text(d, "collection", ""),
             )
         }
     }
@@ -55,9 +55,9 @@ class ArchiveClient @Inject constructor() {
         val m = meta.getJSONObject("metadata")
         OnlineItem(
             id = id,
-            title = m.optString("title", id),
-            creator = m.optString("creator", "未知艺人"),
-            collection = m.optString("collection", ""),
+            title = text(m, "title", id),
+            creator = text(m, "creator", "未知艺人"),
+            collection = text(m, "collection", ""),
         )
     }
 
@@ -81,6 +81,16 @@ class ArchiveClient @Inject constructor() {
             )
         }
         out
+    }
+
+    private fun text(obj: JSONObject, key: String, fallback: String): String {
+        val value = obj.opt(key) ?: return fallback
+        val raw = when (value) {
+            is String -> value
+            is org.json.JSONArray -> (0 until value.length()).joinToString(", ") { value.optString(it) }
+            else -> value.toString()
+        }.trim()
+        return raw.ifBlank { fallback }
     }
 
     private fun parseLength(s: String): Long {

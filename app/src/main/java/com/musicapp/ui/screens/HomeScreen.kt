@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -41,8 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +51,7 @@ import com.musicapp.ui.MainViewModel
 import com.musicapp.ui.Routes
 import com.musicapp.ui.openLibrary
 import com.musicapp.ui.components.AlbumArt
+import com.musicapp.ui.components.UserAvatar
 import com.musicapp.ui.player.LocalPlayerViewModel
 import com.musicapp.ui.theme.SpotifyBlack
 import com.musicapp.ui.theme.SpotifyCard
@@ -68,7 +66,9 @@ fun HomeScreen(mainVm: MainViewModel, navController: NavHostController) {
     val lib by mainVm.libraryState.collectAsStateWithLifecycle()
     val playerVm = LocalPlayerViewModel.current
     val recent by mainVm.playlistRepo.recentSongs(12).collectAsStateWithLifecycle(initialValue = emptyList())
-    val ranking by mainVm.playlistRepo.ranking(0L).collectAsStateWithLifecycle(initialValue = emptyList())
+    val summary by mainVm.playlistRepo.summary(0L).collectAsStateWithLifecycle(
+        initialValue = com.musicapp.data.local.ListenSummary(0, 0, 0),
+    )
     val favSongs by mainVm.playlistRepo.favoriteSongs().collectAsStateWithLifecycle(initialValue = emptyList())
     val playlists by mainVm.playlistRepo.playlists.collectAsStateWithLifecycle(initialValue = emptyList())
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -80,6 +80,7 @@ fun HomeScreen(mainVm: MainViewModel, navController: NavHostController) {
     }
     val recentlyAdded = remember(lib.songs) { lib.songs.sortedByDescending { it.dateAdded }.take(12) }
     val playback by playerVm.state.collectAsStateWithLifecycle()
+    val settings by mainVm.settings.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize().background(SpotifyBlack)) {
         Box(
@@ -102,13 +103,27 @@ fun HomeScreen(mainVm: MainViewModel, navController: NavHostController) {
                     .padding(start = 16.dp, end = 8.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    greeting,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f),
-                )
+                Box(Modifier.clickable { navController.navigate(Routes.PROFILE) }) {
+                    UserAvatar(settings.avatarIndex, 40.dp)
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp)
+                        .clickable { navController.navigate(Routes.PROFILE) },
+                ) {
+                    Text(
+                        greeting,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Text(
+                        settings.userId.ifBlank { "设置 ID" },
+                        color = if (settings.userId.isBlank()) MaterialTheme.colorScheme.primary else TextSecondary,
+                        fontSize = 13.sp,
+                    )
+                }
                 IconButton(onClick = { navController.navigate(Routes.SETTINGS) }) {
                     Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = Color.White)
                 }
@@ -165,45 +180,31 @@ fun HomeScreen(mainVm: MainViewModel, navController: NavHostController) {
             }
         }
         item {
-            SectionHeader("听歌排行") { navController.navigate(Routes.RANKING) }
+            SectionHeader("听歌记录") { navController.navigate(Routes.PROFILE) }
         }
-        if (ranking.isEmpty()) {
-            item {
-                Text(
-                    "暂无播放记录",
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
-        } else {
-            itemsIndexed(ranking.take(10), key = { _, r -> r.first.mediaId }) { i, (song, count) ->
-                Row(
-                    Modifier.fillMaxWidth().animateItemPlacement().clickable { playerVm.playSongs(ranking.map { it.first }, i) }
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+        item {
+            Surface(
+                color = SpotifyCard,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { navController.navigate(Routes.PROFILE) },
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Text(
-                        "${i + 1}",
-                        style = if (i < 3) TextStyle(
-                            brush = Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary,
-                                    lerp(MaterialTheme.colorScheme.primary, Color.White, 0.45f),
-                                ),
-                            ),
-                        ) else TextStyle(color = TextTertiary),
-                        fontSize = if (i < 3) 18.sp else 14.sp,
+                        if (summary.plays == 0) "还没有听歌记录" else "${summary.plays} 次播放 · ${summary.songs} 首歌",
+                        color = Color.White,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.width(28.dp),
                     )
-                    AlbumArt(song.albumId, song.id, Modifier.size(44.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(song.title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(song.artist, color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text("$count 次", color = TextSecondary, fontSize = 12.sp)
+                    Text(
+                        if (summary.listenMs > 0) "已听 ${com.musicapp.util.formatListen(summary.listenMs)} · 在用户页查看每首歌" else "在用户页查看每首歌的次数和时长",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
         }
@@ -281,7 +282,7 @@ private fun SectionHeader(title: String, onClick: (() -> Unit)? = null) {
             modifier = Modifier.weight(1f),
         )
         if (onClick != null) {
-            Icon(Icons.Rounded.ChevronRight, "查看听歌排行", tint = TextSecondary)
+            Icon(Icons.Rounded.ChevronRight, "查看", tint = TextSecondary)
         }
     }
 }

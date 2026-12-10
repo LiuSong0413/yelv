@@ -317,9 +317,14 @@ private fun PlaylistsTab(
                     t.startsWith("#EXTINF:") -> pendingDisplay = t.substringAfter(",").trim()
                     t.isBlank() || t.startsWith("#") -> {}
                     else -> {
-                        val byPath = lib.songs.firstOrNull { it.path == t }
+                        val byPath = lib.songs.firstOrNull { it.path == t || it.path.equals(t, true) }
                         val byName = pendingDisplay?.let { d ->
-                            lib.songs.firstOrNull { s -> d.contains(s.title) || s.title.contains(d.substringAfterLast(" - ").trim()) }
+                            val title = d.substringAfterLast(" - ").trim().ifBlank { d }
+                            lib.songs.firstOrNull { s ->
+                                s.title.equals(d, true) ||
+                                    s.title.equals(title, true) ||
+                                    d.equals("${s.artist} - ${s.title}", true)
+                            }
                         }
                         val song = byPath ?: byName
                         if (song != null && song.mediaId !in matched) matched += song.mediaId

@@ -47,6 +47,8 @@ import com.musicapp.ui.theme.SpotifyBlack
 import com.musicapp.ui.theme.SpotifyCard
 import com.musicapp.ui.theme.TextSecondary
 import com.musicapp.ui.theme.TextTertiary
+import com.musicapp.util.formatListen
+import com.musicapp.util.playStat
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -60,13 +62,13 @@ fun RankingScreen(mainVm: MainViewModel, navController: NavHostController) {
     }
     val rows by mainVm.playlistRepo.ranking(since).collectAsStateWithLifecycle(initialValue = emptyList())
     val allTime by mainVm.playlistRepo.ranking(0L).collectAsStateWithLifecycle(initialValue = emptyList())
-    val totalPlays = allTime.sumOf { it.second }
-    val totalMin = allTime.sumOf { it.second * it.first.durationMs } / 60000
-    val topArtist = allTime.groupBy { it.first.artist }
-        .mapValues { e -> e.value.sumOf { it.second } }
+    val totalPlays = allTime.sumOf { it.count }
+    val totalListen = formatListen(allTime.sumOf { it.listenMs })
+    val topArtist = allTime.groupBy { it.song.artist }
+        .mapValues { e -> e.value.sumOf { it.listenMs } }
         .maxByOrNull { it.value }?.key
     val playerVm = LocalPlayerViewModel.current
-    val songs = rows.map { it.first }
+    val songs = rows.map { it.song }
 
     Column(Modifier.fillMaxSize().background(SpotifyBlack)) {
         Row(
@@ -109,7 +111,7 @@ fun RankingScreen(mainVm: MainViewModel, navController: NavHostController) {
         ) {
             listOf(
                 "播放 $totalPlays 次",
-                "时长 ${totalMin / 60} 时 ${totalMin % 60} 分",
+                "已听 $totalListen",
                 "常听 ${topArtist ?: "-"}",
             ).forEach { label ->
                 Surface(
@@ -134,7 +136,8 @@ fun RankingScreen(mainVm: MainViewModel, navController: NavHostController) {
             }
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
-                itemsIndexed(rows, key = { _, r -> r.first.mediaId }) { i, (song, count) ->
+                itemsIndexed(rows, key = { _, r -> r.song.mediaId }) { i, rank ->
+                    val song = rank.song
                     Row(
                         Modifier.fillMaxWidth().animateItemPlacement().clickable { playerVm.playSongs(songs, i) }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -173,7 +176,7 @@ fun RankingScreen(mainVm: MainViewModel, navController: NavHostController) {
                             )
                         }
                         Text(
-                            "$count 次",
+                            playStat(rank.count, rank.listenMs),
                             color = TextSecondary,
                             fontSize = 13.sp,
                         )
