@@ -9,10 +9,15 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -99,6 +104,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(ccAwareMediaSourceFactory())
             .setRenderersFactory(object : DefaultRenderersFactory(this) {
                 override fun buildAudioSink(
                     context: android.content.Context,
@@ -269,6 +275,21 @@ class PlaybackService : MediaLibraryService() {
                 null,
             )
         }
+    }
+
+    private fun ccAwareMediaSourceFactory(): DefaultMediaSourceFactory {
+        val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
+        val resolving = DataSource.Factory {
+            ResolvingDataSource(http.createDataSource()) { spec ->
+                val host = spec.uri.host.orEmpty()
+                if (host == "ccmixter.org" || host.endsWith(".ccmixter.org")) {
+                    spec.withAdditionalHeaders(mapOf("Referer" to "https://ccmixter.org/"))
+                } else {
+                    spec
+                }
+            }
+        }
+        return DefaultMediaSourceFactory(DefaultDataSource.Factory(this, resolving))
     }
 
     private fun onTrackChanged(player: Player, mediaId: String?, reason: Int) {

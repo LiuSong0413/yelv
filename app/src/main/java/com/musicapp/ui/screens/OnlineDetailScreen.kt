@@ -36,6 +36,7 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -94,11 +95,7 @@ class OnlineDetailViewModel @Inject constructor(
         if (_state.value.item?.id == id) return
         viewModelScope.launch {
             _state.value = OnlineDetailState(loading = true)
-            runCatching {
-                val item = client.item(id)
-                val tracks = client.tracks(id)
-                item to tracks
-            }.onSuccess { (item, tracks) ->
+            runCatching { client.open(id) }.onSuccess { (item, tracks) ->
                 _state.value = OnlineDetailState(loading = false, item = item, tracks = tracks)
             }.onFailure {
                 _state.value = OnlineDetailState(loading = false, error = "加载失败：${it.message}")
@@ -137,6 +134,7 @@ fun OnlineTrack.toMediaItem(item: OnlineItem): MediaItem = MediaItem.Builder()
 @Composable
 fun OnlineDetailScreen(itemId: String, navController: NavHostController, vm: OnlineDetailViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(itemId) { vm.load(Uri.decode(itemId)) }
     val playerVm = LocalPlayerViewModel.current
     val context = LocalContext.current
     DisposableEffect(Unit) {
@@ -230,6 +228,16 @@ fun OnlineDetailScreen(itemId: String, navController: NavHostController, vm: Onl
                             }
                         },
                     )
+                }
+                if (state.tracks.isEmpty()) {
+                    item {
+                        Text(
+                            "这个馆藏里没有可播放的音频。",
+                            color = TextSecondary,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                        )
+                    }
                 }
                 itemsIndexed(state.tracks, key = { _, t -> t.name }) { i, track ->
                     Row(

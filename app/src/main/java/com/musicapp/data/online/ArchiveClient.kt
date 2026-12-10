@@ -50,37 +50,43 @@ class ArchiveClient @Inject constructor() {
         }
     }
 
-    suspend fun item(id: String): OnlineItem = withContext(Dispatchers.IO) {
+    suspend fun open(id: String): Pair<OnlineItem, List<OnlineTrack>> = withContext(Dispatchers.IO) {
         val meta = JSONObject(get("https://archive.org/metadata/$id"))
-        val m = meta.getJSONObject("metadata")
-        OnlineItem(
+        val m = meta.optJSONObject("metadata") ?: JSONObject()
+        val item = OnlineItem(
             id = id,
             title = text(m, "title", id),
             creator = text(m, "creator", "未知艺人"),
             collection = text(m, "collection", ""),
         )
+        item to tracksFrom(meta, id)
     }
 
-    suspend fun tracks(itemId: String): List<OnlineTrack> = withContext(Dispatchers.IO) {
-        val meta = JSONObject(get("https://archive.org/metadata/$itemId"))
-        val files = meta.getJSONArray("files")
-        val wanted = setOf("VBR MP3", "128Kbps MP3", "64Kbps MP3", "MP3", "Ogg Vorbis", "FLAC")
-        val out = ArrayList<OnlineTrack>()
-        for (i in 0 until files.length()) {
-            val f = files.getJSONObject(i)
-            val format = f.optString("format", "")
-            if (format !in wanted) continue
-            val name = f.getString("name")
-            if (name.endsWith("_meta.xml") || name.endsWith("_files.xml")) continue
-            out += OnlineTrack(
-                name = name,
-                title = f.optString("title", name.substringAfterLast('/').substringBeforeLast('.')),
-                format = format,
-                durationMs = parseLength(f.optString("length", "0")),
-                url = "https://archive.org/download/$itemId/" + Uri.encode(name),
-            )
+    private fun tracksFrom(meta: JSONObject, itemId: String): List<OnlineTrack> {
+        val files = meta.optJSONArray("files") ?: return emptyList()
+        val preferred = listOf("VBR MP3", "128Kbps MP3", "64Kbps MP3", "MP3", "Ogg Vorbis", "FLAC")
+        val found = LinkedHashMap<String, OnlineTrack>()
+        for (format in preferred) {
+            for (i in 0 until files.length()) {
+                val f = files.optJSONObject(i) ?: continue
+                if (f.optString("format") != format) continue
+                val name = f.optString("name")
+                if (name.isBlank() || name.endsWith("_meta.xml") || name.endsWith("_files.xml")) continue
+                val key = name.substringBeforeLast('.').lowercase()
+                if (key in found) continue
+                found[key] = OnlineTrack(
+                    name = name,
+                    title = f.optString("title").ifBlank {
+                        name.substringAfterLast('/').substringBeforeLast('.')
+                    },
+                    format = format,
+                    durationMs = parseLength(f.optString("length", "0")),
+                    url = "https://archive.org/download/$itemId/" + Uri.encode(name, "/"),
+                )
+            }
+            if (found.isNotEmpty()) break
         }
-        out
+        return found.values.toList()
     }
 
     private fun text(obj: JSONObject, key: String, fallback: String): String {
@@ -105,8 +111,9 @@ class ArchiveClient @Inject constructor() {
 
     private fun get(url: String): String {
         val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 20000
+        conn.connectTimeout = 12000
+        conn.readTimeout = 25000
+        conn.instanceFollowRedirects = true
         conn.setRequestProperty("User-Agent", "MusicApp/1.3 (local player; contact: none)")
         try {
             if (conn.responseCode !in 200..299) throw java.io.IOException("HTTP ${conn.responseCode}")

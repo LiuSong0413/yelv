@@ -138,6 +138,7 @@ class DiscoverViewModel @Inject constructor(
     fun downloadCc(t: CcTrack) {
         val dm = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
         val req = android.app.DownloadManager.Request(Uri.parse(t.streamUrl))
+            .addRequestHeader("Referer", "https://ccmixter.org/")
             .setTitle(t.name)
             .setDescription(t.artist)
             .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
