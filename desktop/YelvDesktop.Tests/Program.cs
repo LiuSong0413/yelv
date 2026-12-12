@@ -1,13 +1,30 @@
+using System.IO;
 using System.Reflection;
 using YelvDesktop;
 
 // Regression: volume/mute must survive output-device recreation on every track change.
-var player = new AudioPlayer();
-var songs = new List<Song>
+// Locate the shared library relative to the repo, so the test runs on any clone.
+var dir = new DirectoryInfo(AppContext.BaseDirectory);
+string? musicDir = null;
+while (dir != null)
 {
-    new() { Id = "a", Path = @"D:\MusicApp\MusicFile\music\陶喆 - Melody.mp3", Title = "Melody" },
-    new() { Id = "b", Path = @"D:\MusicApp\MusicFile\music\陶喆 - 就是爱妳.mp3", Title = "就是爱妳" },
-};
+    var candidate = Path.Combine(dir.FullName, "MusicFile", "music");
+    if (Directory.Exists(candidate)) { musicDir = candidate; break; }
+    dir = dir.Parent;
+}
+if (musicDir == null)
+{
+    Console.WriteLine("SKIP: MusicFile/music not found next to the repo");
+    return 0;
+}
+var files = Directory.EnumerateFiles(musicDir, "*.mp3").OrderBy(f => f).Take(2).ToList();
+if (files.Count < 2)
+{
+    Console.WriteLine("SKIP: need at least two mp3 files in MusicFile/music");
+    return 0;
+}
+var player = new AudioPlayer();
+var songs = files.Select(f => new Song { Id = f, Path = f, Title = Path.GetFileNameWithoutExtension(f) }).ToList();
 var gainField = typeof(AudioPlayer).GetField("_gain", BindingFlags.NonPublic | BindingFlags.Instance)!;
 float OutVol() => gainField.GetValue(player) is NAudio.Wave.SampleProviders.VolumeSampleProvider g ? g.Volume : -1f;
 

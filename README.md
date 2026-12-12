@@ -12,7 +12,8 @@
 [![Compose](https://img.shields.io/badge/Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![WPF](https://img.shields.io/badge/Windows-.NET%208%20%2B%20WPF-512BD4?logo=dotnet&logoColor=white)](https://learn.microsoft.com/dotnet/desktop/wpf)
 
-播放记录、歌单和设置只保存在本机。
+收藏、歌单、听歌记录与可同步设置放在共用曲库的 `MusicFile/user/`，两端合并；
+曲库目录、音量等设备相关设置只保存在本机。
 
 </div>
 
@@ -170,7 +171,7 @@ Archive / ccMixter / Jamendo 的搜索下载尚未移植，发现页目前只有
 | 界面 | 手机：Kotlin、Jetpack Compose、Material 3、Lato；PC：.NET 8、WPF、自绘窗口与控件 |
 | 播放 | Media3 ExoPlayer，含 HLS；PC 端 NAudio / WASAPI |
 | 数据 | Hilt、Room、DataStore、Navigation、Coil；PC 端 JSON 状态存储 |
-| 系统 | 最低 Android 8.0（API 26），编译 SDK 35 |
+| 系统 | 手机最低 Android 8.0（API 26）、编译 SDK 35；桌面 Windows 10+、.NET 8 Desktop Runtime |
 
 ## 构建
 
@@ -184,8 +185,8 @@ gradlew.bat :app:assembleDebug
 
 macOS 和 Linux 把最后一行换成 `./gradlew :app:assembleDebug`。
 
-正式包：`gradlew.bat :app:assembleRelease`。release 使用本机 `~/.android/debug.keystore`
-签名（个人 sideload 约定），与 debug 同钥，覆盖安装不丢数据。
+正式包：`gradlew.bat :app:assembleRelease`。release 沿用 debug 签名（个人 sideload 约定），
+任何机器都能直接出包，覆盖安装不丢数据。
 
 调试包在 `app/build/outputs/apk/debug/`。依赖先走阿里云镜像，失败后再用 Google 与 Maven Central。Gradle 发行包从腾讯云镜像下载。
 

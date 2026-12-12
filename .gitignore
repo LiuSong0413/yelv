@@ -23,20 +23,17 @@ captures/
 keystore.properties
 
 .shots/
+.tmp-state-test/
 
 # Shared music library. Audio stays on this machine and the phone, not in git.
 /MusicFile/**/*
 !/MusicFile/README.md
+
 # .NET / WPF build output
 bin/
 obj/
+desktop/publish/
+desktop/YelvDesktop/release/
 
 # Python cache
 __pycache__/
-
-# 桌面快捷方式指向的发布目录
-desktop/YelvDesktop/release/
-
-# scratch / build output
-desktop/publish/
-.tmp-state-test/
