@@ -90,5 +90,5 @@ PC 端与手机端共用同一套品牌语言，但不是把手机布局拉伸�
 ## 发布与安装
 
 - 手机：`gradlew :app:assembleRelease`，release 沿用 debug 签名（个人 sideload 约定，任何机器可出包，覆盖安装保留数据）。
-- 桌面：`dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o ../publish`，
-  单文件 exe 可放任意目录；本机安装位置 `
+- 桌面：`dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o ../publish`，
+  自包含单文件 exe（内置 .NET 10 运行时，目标机无需装运行时），可放任意目录；本机安装位置 `

@@ -4,7 +4,7 @@
 
 # 夜律
 
-深色界面的本地音乐播放器。手机端使用 Kotlin + Compose，桌面端使用 .NET 8 + WPF，两端共用同一份曲库与同一套设计语言。当前版本 1.15。
+深色界面的本地音乐播放器。手机端使用 Kotlin + Compose，桌面端使用 .NET 10 + WPF，两端共用同一份曲库与同一套设计语言。当前版本 1.15。
 
 [![MIT](https://img.shields.io/badge/license-MIT-1DB954)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0+-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
@@ -44,9 +44,10 @@
 
 ```bat
 cd desktop\YelvDesktop
-dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o ..\publish
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o ..\publish
 ```
 
+产物是**自包含单文件**（内置 .NET 10 运行时，目标机器无需安装任何运行时），
 把 `desktop\publish\YelvDesktop.exe` 放到任意目录即可运行（本机装在
 `%LOCALAPPDATA%\Programs\YelvDesktop`，桌面有「夜律」快捷方式）。
 命令行：`--sync` 无界面同步并写日志到 `%TEMP%\yelv-sync-cli.log`；`--settings` 直达设置；
@@ -143,7 +144,7 @@ MusicFile/
 
 ## PC 端（WPF）
 
-`desktop/YelvDesktop` 是 .NET 8 + WPF 的桌面端，和手机端读同一份 `MusicFile`、同一套边车约定与自动歌单规则。
+`desktop/YelvDesktop` 是 .NET 10 + WPF 的桌面端（自包含单文件发布），和手机端读同一份 `MusicFile`、同一套边车约定与自动歌单规则。
 
 界面采用与手机端一致的设计令牌（`#121212` 近黑、`#1DB954` 品牌绿、Lato 字体、大标题、圆角卡片、封面取色渐变），
 但重新设计成桌面排版：无系统边框的自绘标题栏、左侧导航栏、底部常驻播放条，播放页用左右分栏展示封面与歌词/音浪。
@@ -159,7 +160,7 @@ cd desktop\YelvDesktop
 dotnet run
 ```
 
-需要 .NET 8 SDK 与 Windows Desktop 运行时。收藏、歌单、听歌记录与可同步设置写在 `MusicFile/user/`；
+构建需要 .NET 10 SDK；运行不需要任何运行时（自包含）。收藏、歌单、听歌记录与可同步设置写在 `MusicFile/user/`；
 曲库目录、音量等设备相关设置存在 `%LOCALAPPDATA%\YelvDesktop`。
 Archive / ccMixter / Jamendo 的搜索下载尚未移植，发现页目前只有 SomaFM 电台。
 界面设计规范见 [docs/pc-design.md](docs/pc-design.md)，两端数据格式见 [docs/sync.md](docs/sync.md)。
@@ -168,10 +169,10 @@ Archive / ccMixter / Jamendo 的搜索下载尚未移植，发现页目前只有
 
 | 模块 | 内容 |
 | --- | --- |
-| 界面 | 手机：Kotlin、Jetpack Compose、Material 3、Lato；PC：.NET 8、WPF、自绘窗口与控件 |
+| 界面 | 手机：Kotlin、Jetpack Compose、Material 3、Lato；PC：.NET 10、WPF、自绘窗口与控件 |
 | 播放 | Media3 ExoPlayer，含 HLS；PC 端 NAudio / WASAPI |
 | 数据 | Hilt、Room、DataStore、Navigation、Coil；PC 端 JSON 状态存储 |
-| 系统 | 手机最低 Android 8.0（API 26）、编译 SDK 35；桌面 Windows 10+、.NET 8 Desktop Runtime |
+| 系统 | 手机最低 Android 8.0（API 26）、编译 SDK 35；桌面 Windows 10+，自包含 .NET 10 |
 
 ## 构建
 
