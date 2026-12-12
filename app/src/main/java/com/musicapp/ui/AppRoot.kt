@@ -10,13 +10,18 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
@@ -39,12 +44,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import android.content.res.Configuration
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,6 +66,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.musicapp.data.model.Song
+import com.musicapp.data.model.artistNames
 import com.musicapp.data.model.artistRouteId
 import com.musicapp.ui.components.MiniPlayer
 import com.musicapp.ui.components.ConfirmDialog
@@ -73,12 +83,16 @@ import com.musicapp.ui.screens.FolderDetailScreen
 import com.musicapp.ui.screens.HomeScreen
 import com.musicapp.ui.screens.LibraryScreen
 import com.musicapp.ui.screens.OnlineDetailScreen
+import com.musicapp.ui.screens.DislikeScreen
+import com.musicapp.ui.screens.GenreScreen
 import com.musicapp.ui.screens.PlayerScreen
 import com.musicapp.ui.screens.ProfileScreen
+import com.musicapp.ui.screens.RecognizeScreen
 import com.musicapp.ui.screens.PlaylistDetailScreen
 import com.musicapp.ui.screens.RankingScreen
 import com.musicapp.ui.screens.SearchScreen
 import com.musicapp.ui.screens.SettingsScreen
+import com.musicapp.ui.screens.SmartPlaylistScreen
 import com.musicapp.ui.theme.AccentColors
 import com.musicapp.ui.theme.MusicTheme
 import com.musicapp.ui.theme.SpotifyBlack
@@ -101,6 +115,12 @@ object Routes {
     const val ONLINE = "online/{itemId}"
     const val RANKING = "ranking"
     const val PROFILE = "profile"
+    const val GENRE = "genre/{name}"
+    const val SMART = "smart/{key}"
+    const val DISLIKE = "dislike"
+    const val RECOGNIZE = "recognize"
+    fun genre(name: String) = "genre/${Uri.encode(name)}"
+    fun smart(key: String) = "smart/${Uri.encode(key)}"
     fun library(tab: Int = 0) = LIBRARY
     fun album(id: Long) = "album/$id"
     fun artist(id: Long) = "artist/$id"
@@ -123,6 +143,55 @@ fun NavHostController.openLibrary(tab: Int? = null) {
 }
 
 private data class BottomTab(val route: String, val label: String, val icon: ImageVector)
+
+private fun NavHostController.switchTab(route: String, isLibrary: Boolean) {
+    if (isLibrary) {
+        openLibrary()
+        return
+    }
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+/** Landscape leaves little vertical room, so the tab bar drops to a single compact row. */
+@Composable
+private fun CompactTabBar(currentRoute: String?, navController: NavHostController) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(SpotifyBlack)
+            .navigationBarsPadding()
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        bottomTabs.forEach { tab ->
+            val selected = currentRoute == tab.route
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable { navController.switchTab(tab.route, tab.route == Routes.LIBRARY) }
+                    .padding(vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    tab.icon,
+                    contentDescription = tab.label,
+                    tint = if (selected) MaterialTheme.colorScheme.primary else TextSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    tab.label,
+                    color = if (selected) Color.White else TextSecondary,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
+}
 
 private val bottomTabs = listOf(
     BottomTab(Routes.HOME, "首页", Icons.Filled.Home),
@@ -159,6 +228,7 @@ fun MusicApp() {
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route
         val showBottomBar = bottomTabs.any { it.route == currentRoute }
+        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         val playerState by playerVm.state.collectAsStateWithLifecycle()
         val bottomChrome = currentRoute != Routes.PLAYER && (showBottomBar || playerState.track != null)
 
@@ -178,9 +248,12 @@ fun MusicApp() {
                 addToQueue = playerVm::addToQueue,
                 toggleFavorite = { song -> scope.launch { mainVm.playlistRepo.toggleFavorite(song.mediaId) } },
                 isFavorite = { mediaId -> mainVm.playlistRepo.isFavorite(mediaId) },
+                // PlaybackService skips the current track once the dislike list changes.
+                toggleDislike = { song -> scope.launch { mainVm.playlistRepo.toggleDislike(song.mediaId) } },
+                isDisliked = { mediaId -> mainVm.playlistRepo.isDisliked(mediaId) },
                 requestAddToPlaylist = { pendingSong = it },
                 goToAlbum = { navController.navigate(Routes.album(it.albumId)) },
-                goToArtist = { navController.navigate(Routes.artist(artistRouteId(it.artist))) },
+                goToArtist = { navController.navigate(Routes.artist(artistRouteId(artistNames(it.artist).first()))) },
                 requestDelete = { pendingDelete = it },
             )
         }
@@ -200,41 +273,35 @@ fun MusicApp() {
                                     MiniPlayer(onClick = { navController.navigate(Routes.PLAYER) })
                                 }
                                 if (showBottomBar) {
-                                    NavigationBar(containerColor = SpotifyBlack, tonalElevation = 0.dp) {
-                                        bottomTabs.forEach { tab ->
-                                            NavigationBarItem(
-                                                selected = currentRoute == tab.route,
-                                                onClick = {
-                                                    if (tab.route == Routes.LIBRARY) {
-                                                        navController.openLibrary()
-                                                    } else {
-                                                        navController.navigate(tab.route) {
-                                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                                            launchSingleTop = true
-                                                            restoreState = true
-                                                        }
-                                                    }
+                                    if (landscape) {
+                                        CompactTabBar(currentRoute, navController)
+                                    } else {
+                                        NavigationBar(containerColor = SpotifyBlack, tonalElevation = 0.dp) {
+                                            bottomTabs.forEach { tab ->
+                                                NavigationBarItem(
+                                                    selected = currentRoute == tab.route,
+                                                    onClick = { navController.switchTab(tab.route, tab.route == Routes.LIBRARY) },
+                                                    icon = {
+                                                    val sc by animateFloatAsState(
+                                                        targetValue = if (currentRoute == tab.route) 1.12f else 1f,
+                                                        label = "navscale",
+                                                    )
+                                                    Icon(
+                                                        tab.icon,
+                                                        contentDescription = tab.label,
+                                                        modifier = Modifier.graphicsLayer(scaleX = sc, scaleY = sc),
+                                                    )
                                                 },
-                                                icon = {
-                                                val sc by animateFloatAsState(
-                                                    targetValue = if (currentRoute == tab.route) 1.12f else 1f,
-                                                    label = "navscale",
+                                                    label = { Text(tab.label) },
+                                                    colors = NavigationBarItemDefaults.colors(
+                                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                        selectedTextColor = Color.White,
+                                                        indicatorColor = Color.Transparent,
+                                                        unselectedIconColor = TextSecondary,
+                                                        unselectedTextColor = TextSecondary,
+                                                    ),
                                                 )
-                                                Icon(
-                                                    tab.icon,
-                                                    contentDescription = tab.label,
-                                                    modifier = Modifier.graphicsLayer(scaleX = sc, scaleY = sc),
-                                                )
-                                            },
-                                                label = { Text(tab.label) },
-                                                colors = NavigationBarItemDefaults.colors(
-                                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                                    selectedTextColor = Color.White,
-                                                    indicatorColor = Color.Transparent,
-                                                    unselectedIconColor = TextSecondary,
-                                                    unselectedTextColor = TextSecondary,
-                                                ),
-                                            )
+                                            }
                                         }
                                     }
                                 }
@@ -304,8 +371,22 @@ fun MusicApp() {
                         composable(Routes.PLAYER) { PlayerScreen(mainVm, navController) }
                         composable(Routes.SETTINGS) { SettingsScreen(mainVm, navController) }
                         composable(Routes.PROFILE) { ProfileScreen(mainVm, navController) }
+                        composable(Routes.DISLIKE) { DislikeScreen(mainVm, navController) }
+                        composable(Routes.RECOGNIZE) { RecognizeScreen(navController) }
+                        composable(
+                            Routes.GENRE,
+                            arguments = listOf(navArgument("name") { type = NavType.StringType }),
+                        ) { entry ->
+                            GenreScreen(Uri.decode(entry.arguments?.getString("name") ?: ""), mainVm, navController)
+                        }
                         composable(Routes.RANKING) { RankingScreen(mainVm, navController) }
                         composable(Routes.EQUALIZER) { EqualizerScreen(mainVm, navController) }
+                        composable(
+                            Routes.SMART,
+                            arguments = listOf(navArgument("key") { type = NavType.StringType }),
+                        ) { entry ->
+                            SmartPlaylistScreen(Uri.decode(entry.arguments?.getString("key") ?: ""), mainVm, navController)
+                        }
                     }
                 }
             }

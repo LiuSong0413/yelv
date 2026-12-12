@@ -1,6 +1,6 @@
 package com.musicapp.lyrics
 
-data class LyricLine(val timeMs: Long, val text: String)
+data class LyricLine(val timeMs: Long, val text: String, val translation: String = "")
 
 object LrcParser {
     private val timeTag = Regex("\\[(\\d{1,2}):(\\d{1,2})(?:[.:](\\d{1,3}))?]")

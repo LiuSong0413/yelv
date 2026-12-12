@@ -5,7 +5,9 @@ import com.musicapp.data.model.Album
 import com.musicapp.data.model.Artist
 import com.musicapp.data.model.MusicFolder
 import com.musicapp.data.model.Song
+import com.musicapp.data.model.artistNames
 import com.musicapp.data.model.artistRouteId
+import com.musicapp.data.model.genreName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +34,9 @@ data class LibraryState(
 class MusicLibrary @Inject constructor(
     private val scanner: MediaStoreScanner,
     private val settingsStore: com.musicapp.data.prefs.SettingsStore,
+    private val identities: IdentityStore,
+    /** Deferred: SharedProfileSync needs this library's state, so the dependency loops back. */
+    private val sharedSync: dagger.Lazy<com.musicapp.data.sync.SharedProfileSync>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var scanGen = 0
@@ -48,21 +53,25 @@ class MusicLibrary @Inject constructor(
             try {
             val start = android.os.SystemClock.elapsedRealtime()
             val sidecarDir = settingsStore.settings.first().sidecarDir
-            val allSongs = scanner.scanSongs(minDurationMs, minSizeBytes, sortOrder).map { mergeInfo(it, sidecarDir) }
+            val raw = scanner.scanSongs(minDurationMs, minSizeBytes, sortOrder)
+            val allSongs = raw.map { mergeInfo(it, sidecarDir) }
             if (gen != scanGen) return@launch
             val songs = if (wanted.isEmpty()) allSongs else allSongs.filter { normFolder(it.folder) in wanted }
             val albums = songs.groupBy { it.albumId }.map { (id, list) ->
                 Album(id, list[0].album, list[0].artist, list[0].artistId, list.size, list.maxOf { it.year }, list[0].id)
             }.sortedBy { it.title }
-            val artists = songs.groupBy { it.artist.trim().lowercase() }.map { (_, list) ->
-                val name = list.first().artist.trim().ifBlank { "未知艺人" }
-                Artist(
-                    artistRouteId(name),
-                    name,
-                    list.map { it.albumId }.distinct().size,
-                    list.size,
-                )
-            }.sortedBy { it.name }
+            val artists = songs.flatMap { song -> artistNames(song.artist).map { name -> name to song } }
+                .groupBy { it.first.lowercase() }
+                .map { (_, pairs) ->
+                    val name = pairs.first().first
+                    val list = pairs.map { it.second }
+                    Artist(
+                        artistRouteId(name),
+                        name,
+                        list.map { it.albumId }.distinct().size,
+                        list.size,
+                    )
+                }.sortedBy { it.name }
             fun folderList(source: List<Song>) = source.groupBy { it.folder }.map { (path, list) ->
                 MusicFolder(path, File(path).name.ifBlank { path }, list.size)
             }.sortedBy { it.name }
@@ -70,6 +79,11 @@ class MusicLibrary @Inject constructor(
             val allFolders = folderList(allSongs)
             if (gen != scanGen) return@launch
             _state.value = LibraryState(songs, albums, artists, folders, allFolders, songs.associateBy { it.mediaId }, true)
+            identities.reconcile(raw)
+            identities.purgeOrphans(scanner.allAudioIds(), songs.mapTo(HashSet()) { it.mediaId })
+            // The path → media id map is now ready: merge the shared profile once (import → export).
+            runCatching { sharedSync.get().onLibraryScanned() }
+                .onFailure { android.util.Log.w("MusicLibrary", "shared profile sync", it) }
             android.util.Log.i("MusicLibrary", "scan ${songs.size} songs in ${android.os.SystemClock.elapsedRealtime() - start}ms")
             } finally {
                 if (gen == scanGen) _refreshing.value = false
@@ -84,8 +98,9 @@ class MusicLibrary @Inject constructor(
 
     fun songsOfArtist(artistId: Long): List<Song> {
         val name = _state.value.artists.find { it.id == artistId }?.name ?: return emptyList()
-        return _state.value.songs.filter { it.artist.equals(name, ignoreCase = true) }
-            .sortedWith(compareBy({ it.album }, { it.track }, { it.title }))
+        return _state.value.songs.filter { song ->
+            artistNames(song.artist).any { it.equals(name, ignoreCase = true) }
+        }.sortedWith(compareBy({ it.album }, { it.track }, { it.title }))
     }
 
     fun songsInFolder(path: String): List<Song> =
@@ -93,16 +108,20 @@ class MusicLibrary @Inject constructor(
 
     fun song(mediaId: String?): Song? = mediaId?.let { _state.value.songByMediaId[it] }
 
+    fun genres(): List<MusicFolder> =
+        _state.value.songs.groupBy { genreName(it.genre) }.map { (name, list) ->
+            MusicFolder(name, name, list.size)
+        }.sortedBy { it.name }
+
+    fun songsOfGenre(name: String): List<Song> =
+        _state.value.songs.filter { genreName(it.genre) == name }
+            .sortedWith(compareBy({ it.artist }, { it.album }, { it.track }, { it.title }))
+
     private val infoCache = HashMap<String, Pair<Long, Song>>()
 
     private fun mergeInfo(s: Song, dir: String): Song {
         val named = fillFromFileName(s)
-        val base = File(named.path).nameWithoutExtension
-        val candidates = listOfNotNull(
-            File(File(named.path).parentFile, "$base.info.json"),
-            if (dir.isNotBlank()) File(dir, "$base.info.json") else null,
-        )
-        val file = candidates.firstOrNull { it.exists() && it.canRead() } ?: return named
+        val file = com.musicapp.util.Sidecar.infoFile(named.path, dir) ?: return named
         val modified = file.lastModified()
         val key = file.absolutePath + "|" + named.artist + "|" + named.title + "|" + named.album + "|" + named.year
         val cached = infoCache[key]
@@ -143,7 +162,8 @@ class MusicLibrary @Inject constructor(
     }
 
     private fun unknownName(v: String): Boolean =
-        v.isBlank() || v.equals("<unknown>", true) || v.equals("unknown", true) || v == "未知艺人" || v == "Music"
+        v.isBlank() || v.equals("<unknown>", true) || v.equals("unknown", true) ||
+            v == "未知艺人" || v.equals(com.musicapp.util.Sidecar.MUSIC, true)
 
     private fun unknownTitle(title: String, path: String): Boolean {
         if (title.isBlank() || title == "未知曲目" || title.equals("<unknown>", true) || title.equals("unknown", true)) {

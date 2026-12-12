@@ -33,10 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import com.musicapp.ui.rememberIsLandscape
 import com.musicapp.ui.MainViewModel
 import com.musicapp.data.model.Song
 import com.musicapp.ui.components.ConfirmDialog
@@ -93,12 +95,8 @@ fun PlaylistDetailScreen(playlistId: Long, mainVm: MainViewModel, navController:
     val context = androidx.compose.ui.platform.LocalContext.current
     fun exportM3u() {
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val dir = java.io.File(
-                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MUSIC),
-                "Playlists",
-            )
-            dir.mkdirs()
-            val safe = (playlist?.name ?: "playlist").replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            val dir = com.musicapp.util.LibraryPaths.playlistsDir()
+            val safe = com.musicapp.util.LibraryPaths.sanitize(playlist?.name ?: "playlist")
             val f = java.io.File(dir, "$safe.m3u8")
             f.writeText(
                 buildString {
@@ -116,16 +114,14 @@ fun PlaylistDetailScreen(playlistId: Long, mainVm: MainViewModel, navController:
         }
     }
     val title = if (isFavorites) "我喜欢的音乐" else playlist?.name ?: "歌单"
+    val landscape = rememberIsLandscape()
 
     LazyColumn(state = lazyState, modifier = Modifier.fillMaxSize().background(SpotifyBlack)) {
         item {
             Box(Modifier.fillMaxWidth()) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth().padding(top = 56.dp, bottom = 16.dp),
-                ) {
+                val cover: @Composable (Dp) -> Unit = { side ->
                     Box(
-                        modifier = Modifier.size(180.dp).background(
+                        modifier = Modifier.size(side).background(
                             if (isFavorites) Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFF8E8EE5)))
                             else Brush.linearGradient(listOf(SpotifyElevated, SpotifyElevated))
                         ),
@@ -135,22 +131,30 @@ fun PlaylistDetailScreen(playlistId: Long, mainVm: MainViewModel, navController:
                             if (isFavorites) Icons.Rounded.Favorite else Icons.Rounded.MusicNote,
                             null,
                             tint = if (isFavorites) Color.White else TextSecondary,
-                            modifier = Modifier.size(64.dp),
+                            modifier = Modifier.size(side * 0.36f),
                         )
                     }
-                    Text(
-                        title,
-                        color = Color.White,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 16.dp),
-                    )
-                    Text(
-                        "${songs.size} 首歌曲",
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                }
+                if (landscape) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 64.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        cover(130.dp)
+                        Column(Modifier.padding(start = 18.dp)) {
+                            Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("${songs.size} 首歌曲", color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth().padding(top = 56.dp, bottom = 16.dp),
+                    ) {
+                        cover(180.dp)
+                        Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+                        Text("${songs.size} 首歌曲", color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
                 }
                 IconButton(
                     onClick = { navController.popBackStack() },

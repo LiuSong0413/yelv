@@ -25,6 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicapp.lyrics.LyricLine
@@ -37,6 +39,8 @@ fun LyricsView(
     positionMs: Long,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    verticalPad: Dp = 120.dp,
+    activeSize: TextUnit = 26.sp,
 ) {
     if (lyrics.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -63,13 +67,13 @@ fun LyricsView(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 160.dp),
+        contentPadding = PaddingValues(vertical = verticalPad),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         itemsIndexed(lyrics, key = { i, line -> "$i-${line.timeMs}" }) { i, line ->
             val distance = if (currentIndex < 0) 3 else abs(i - currentIndex)
             val active = synced && i == currentIndex
-            val style = lineStyle(distance, active)
+            val style = lineStyle(distance, active, if (active) activeSize else 18.sp)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -89,6 +93,17 @@ fun LyricsView(
                         textAlign = TextAlign.Center,
                         lineHeight = style.size * 1.35f,
                     )
+                    if (line.translation.isNotBlank()) {
+                        Text(
+                            line.translation,
+                            color = if (active) accent.copy(alpha = 0.92f) else style.color.copy(alpha = style.color.alpha * 0.75f),
+                            fontSize = style.size * 0.66f,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            textAlign = TextAlign.Center,
+                            lineHeight = style.size * 0.95f,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
                 }
                 if (active) {
                     Box(
@@ -105,11 +120,11 @@ fun LyricsView(
     }
 }
 
-private data class LineStyle(val color: Color, val size: androidx.compose.ui.unit.TextUnit, val weight: FontWeight)
+private data class LineStyle(val color: Color, val size: TextUnit, val weight: FontWeight)
 
-private fun lineStyle(distance: Int, active: Boolean): LineStyle = when {
-    active -> LineStyle(Color.White, 26.sp, FontWeight.Black)
-    distance == 1 -> LineStyle(Color.White.copy(alpha = 0.62f), 18.sp, FontWeight.Medium)
-    distance == 2 -> LineStyle(Color.White.copy(alpha = 0.34f), 16.sp, FontWeight.Normal)
-    else -> LineStyle(Color.White.copy(alpha = 0.16f), 15.sp, FontWeight.Normal)
+private fun lineStyle(distance: Int, active: Boolean, activeSize: TextUnit): LineStyle = when {
+    active -> LineStyle(Color.White, activeSize, FontWeight.Black)
+    distance == 1 -> LineStyle(Color.White.copy(alpha = 0.62f), activeSize * 0.69f, FontWeight.Medium)
+    distance == 2 -> LineStyle(Color.White.copy(alpha = 0.34f), activeSize * 0.62f, FontWeight.Normal)
+    else -> LineStyle(Color.White.copy(alpha = 0.16f), activeSize * 0.58f, FontWeight.Normal)
 }

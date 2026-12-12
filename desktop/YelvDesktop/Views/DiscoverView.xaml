@@ -1,0 +1,210 @@
+<UserControl x:Class="YelvDesktop.Views.DiscoverView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:YelvDesktop.Controls"
+             Background="Transparent"
+             FontFamily="{StaticResource BrandFont}">
+
+    <UserControl.Resources>
+        <!-- 未移植的来源：仍可点击（弹出说明），视觉上降级成灰胶囊 -->
+        <Style x:Key="SoonChip" TargetType="ToggleButton" BasedOn="{StaticResource Chip}">
+            <Setter Property="Foreground" Value="{StaticResource TextTertiaryBrush}"/>
+            <Setter Property="Opacity" Value="0.62"/>
+        </Style>
+
+        <!-- 电台列表行 -->
+        <DataTemplate x:Key="StationRow">
+            <Button Style="{StaticResource BtnRow}" Padding="10,4" Height="64" Margin="0,1"
+                    Click="OnPlay" Tag="{Binding}" ToolTip="{Binding Description}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <ui:CoverImage Width="56" Height="56" SourceRadius="10" Source="{Binding Image}"
+                                   VerticalAlignment="Center">
+                        <!-- CoverImage 在有台标时会自动隐藏 Child，这里只剩无图时的首字母 -->
+                        <TextBlock Text="{Binding Initial}" FontSize="19" FontWeight="Black"
+                                   Foreground="#59FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </ui:CoverImage>
+
+                    <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold"
+                                   Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Subtitle}" FontSize="12.5" Margin="0,3,0,0"
+                                   Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Text="直播" Margin="6,0,0,0" FontSize="12" FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </Button>
+        </DataTemplate>
+
+        <!-- 加载骨架 -->
+        <DataTemplate x:Key="SkeletonRow">
+            <Grid Height="64" Margin="0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="56" Height="56" CornerRadius="10" Background="{StaticResource CardBrush}"
+                        VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                    <Border Height="12" Width="190" CornerRadius="6" Background="{StaticResource CardBrush}"
+                            HorizontalAlignment="Left"/>
+                    <Border Height="10" Width="124" CornerRadius="5" Background="{StaticResource ElevatedBrush}"
+                            Margin="0,9,0,0" HorizontalAlignment="Left" Opacity="0.55"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <ui:AmbientBackdrop Tint="{Binding AccentColor}" Intensity="0.55"/>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="32,26,32,38">
+
+                <!-- 页头 -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource T.Page}" Text="发现"/>
+                        <TextBlock Style="{StaticResource T.Sub}" Margin="0,8,0,0" MaxWidth="660" TextWrapping="Wrap"
+                                   HorizontalAlignment="Left"
+                                   Text="在线电台。桌面端目前只接通了 SomaFM；Archive.org、ccMixter 与国内电台尚未移植。"/>
+                    </StackPanel>
+                    <Button x:Name="RefreshBtn" Grid.Column="1" Style="{StaticResource BtnSecondary}"
+                            VerticalAlignment="Top" Margin="16,4,0,0" Click="OnReload" ToolTip="重新拉取频道列表">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Icon Data="{StaticResource Ico.Sync}" Width="15" Height="15" VerticalAlignment="Center"/>
+                            <TextBlock Text="刷新" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <!-- 来源 -->
+                <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                    <TextBlock Style="{StaticResource T.Caption}" Text="来源" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ToggleButton Style="{StaticResource Chip}" IsChecked="True" Click="OnSourceSoma" Margin="0,0,8,0"
+                                  ToolTip="已接通：SomaFM 官方频道">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Icon Data="{StaticResource Ico.Radio}" Width="15" Height="15" VerticalAlignment="Center"/>
+                            <TextBlock Text="SomaFM 电台" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Style="{StaticResource SoonChip}" Tag="Archive.org" Click="OnSourceSoon" Margin="0,0,8,0"
+                                  ToolTip="尚未移植">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Icon Data="{StaticResource Ico.Library}" Width="15" Height="15" VerticalAlignment="Center"/>
+                            <TextBlock Text="Archive.org" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="未移植" FontSize="10" Margin="7,2,0,0"
+                                       Foreground="{StaticResource TextTertiaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Style="{StaticResource SoonChip}" Tag="ccMixter" Click="OnSourceSoon" Margin="0,0,8,0"
+                                  ToolTip="尚未移植">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Icon Data="{StaticResource Ico.Wave}" Width="15" Height="15" VerticalAlignment="Center"/>
+                            <TextBlock Text="ccMixter" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="未移植" FontSize="10" Margin="7,2,0,0"
+                                       Foreground="{StaticResource TextTertiaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Style="{StaticResource SoonChip}" Tag="国内电台" Click="OnSourceSoon" ToolTip="尚未移植">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Icon Data="{StaticResource Ico.Explore}" Width="15" Height="15" VerticalAlignment="Center"/>
+                            <TextBlock Text="国内电台" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="未移植" FontSize="10" Margin="7,2,0,0"
+                                       Foreground="{StaticResource TextTertiaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ToggleButton>
+                </StackPanel>
+
+                <!-- 精选电台 -->
+                <Grid x:Name="HeroCard" Visibility="Collapsed" Margin="0,24,0,0">
+                    <Border Style="{StaticResource Card}" Padding="24,22"/>
+                    <Border CornerRadius="12" Background="{DynamicResource AccentBrush}" Opacity="0.08"/>
+                    <Grid Margin="24,22">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource T.Eyebrow}" Text="在线电台 · SOMA FM"/>
+                            <TextBlock x:Name="HeroStation" Style="{StaticResource T.H1}" Margin="0,8,0,0"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="HeroDesc" Style="{StaticResource T.Sub}" Margin="0,6,0,0"
+                                       HorizontalAlignment="Left" MaxWidth="560" TextWrapping="Wrap"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                                <Button Style="{StaticResource BtnPrimary}" Click="OnLucky" ToolTip="随机播放一个频道">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:Icon Data="{StaticResource Ico.Play}" Width="15" Height="15"
+                                                 VerticalAlignment="Center"/>
+                                        <TextBlock Text="随便听一个" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock x:Name="HeroMeta" Style="{StaticResource T.Caption}" Margin="16,0,0,0"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <Grid Grid.Column="1" Margin="30,0,0,0" VerticalAlignment="Center">
+                            <Ellipse Width="168" Height="168" Fill="{DynamicResource AccentBrush}" Opacity="0.10"/>
+                            <ui:CoverImage x:Name="HeroArt" Width="132" Height="132" SourceRadius="18">
+                                <TextBlock x:Name="HeroInitial" FontSize="44" FontWeight="Black"
+                                           Foreground="#59FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </ui:CoverImage>
+                        </Grid>
+                    </Grid>
+                </Grid>
+
+                <!-- 列表头 -->
+                <Grid Margin="0,30,0,8">
+                    <TextBlock Style="{StaticResource T.H2}" Text="全部电台"/>
+                    <TextBlock x:Name="ListMeta" Style="{StaticResource T.Caption}" HorizontalAlignment="Right"
+                               VerticalAlignment="Center"/>
+                </Grid>
+
+                <!-- 加载骨架 -->
+                <StackPanel x:Name="Loading">
+                    <TextBlock Style="{StaticResource T.Caption}" Text="正在连接 SomaFM，拉取频道与台标…"
+                               Margin="0,0,0,10"/>
+                    <ItemsControl x:Name="Skeleton" ItemTemplate="{StaticResource SkeletonRow}"/>
+                </StackPanel>
+
+                <!-- 电台列表 -->
+                <ItemsControl x:Name="Channels" Visibility="Collapsed" ItemTemplate="{StaticResource StationRow}"/>
+
+                <!-- 空状态 -->
+                <StackPanel x:Name="Empty" Visibility="Collapsed" HorizontalAlignment="Center"
+                            Margin="0,54,0,48" MaxWidth="400">
+                    <Border Width="76" Height="76" CornerRadius="38" Background="{StaticResource CardBrush}"
+                            HorizontalAlignment="Center">
+                        <ui:Icon Data="{StaticResource Ico.Radio}" Width="34" Height="34"
+                                 Foreground="{StaticResource TextTertiaryBrush}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Style="{StaticResource T.H3}" Text="暂时连不上 SomaFM" HorizontalAlignment="Center"
+                               Margin="0,18,0,0"/>
+                    <TextBlock x:Name="EmptyHint" Style="{StaticResource T.Sub}" Margin="0,8,0,0"
+                               TextAlignment="Center" TextWrapping="Wrap"
+                               Text="频道列表来自 somafm.com，需要网络连接。检查网络后可以再试一次。"/>
+                    <Button Style="{StaticResource BtnSecondary}" Content="重新加载" HorizontalAlignment="Center"
+                            Margin="0,18,0,0" Click="OnReload"/>
+                </StackPanel>
+
+                <TextBlock Style="{StaticResource T.Caption}" Margin="0,30,0,0" TextWrapping="Wrap"
+                           Text="台标、频道简介与收听人数来自 SomaFM 官方接口，数字会随频道实时变化。"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

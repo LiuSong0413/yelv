@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -34,7 +35,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,10 +51,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.musicapp.data.model.Song
+import com.musicapp.data.repo.SmartKind
+import com.musicapp.data.repo.SmartPlaylists
 import com.musicapp.ui.MainViewModel
 import com.musicapp.ui.Routes
 import com.musicapp.ui.openLibrary
 import com.musicapp.ui.components.AlbumArt
+import com.musicapp.ui.components.SmartPlaylistCard
 import com.musicapp.ui.components.UserAvatar
 import com.musicapp.ui.player.LocalPlayerViewModel
 import com.musicapp.ui.theme.SpotifyBlack
@@ -78,13 +85,20 @@ fun HomeScreen(mainVm: MainViewModel, navController: NavHostController) {
         in 14..17 -> "下午好"
         else -> "晚上好"
     }
-    val recentlyAdded = remember(lib.songs) { lib.songs.sortedByDescending { it.dateAdded }.take(12) }
+    val blocked by mainVm.playlistRepo.dislikedIds.collectAsStateWithLifecycle(initialValue = emptySet())
+    val smart = remember(lib.songs, blocked) { SmartPlaylists.build(lib.songs, blocked) }
+    var smartKind by rememberSaveable { mutableStateOf<String?>(null) }
+    val smartShown = remember(smart, smartKind) {
+        if (smartKind == null) smart else smart.filter { it.kind.name == smartKind }
+    }
     val playback by playerVm.state.collectAsStateWithLifecycle()
     val settings by mainVm.settings.collectAsStateWithLifecycle()
+    val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
     Box(Modifier.fillMaxSize().background(SpotifyBlack)) {
         Box(
-            Modifier.fillMaxWidth().height(260.dp).align(Alignment.TopCenter)
+            Modifier.fillMaxWidth().height(if (landscape) 150.dp else 260.dp).align(Alignment.TopCenter)
                 .background(
                     Brush.verticalGradient(
                         listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), Color.Transparent),
@@ -152,6 +166,17 @@ fun HomeScreen(mainVm: MainViewModel, navController: NavHostController) {
                 ) {
                     navController.openLibrary(0)
                 }
+                if (landscape) {
+                    HomeTile(
+                        title = "听歌记录",
+                        count = summary.plays,
+                        gradient = listOf(Color(0xFF0F8FA8), Color(0xFF6FE3F5)),
+                        icon = { Icon(Icons.Rounded.History, null, tint = Color.White) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        navController.navigate(Routes.PROFILE)
+                    }
+                }
             }
         }
         val resume = playback.track
@@ -179,34 +204,9 @@ fun HomeScreen(mainVm: MainViewModel, navController: NavHostController) {
                 }
             }
         }
-        item {
-            SectionHeader("听歌记录") { navController.navigate(Routes.PROFILE) }
-        }
-        item {
-            Surface(
-                color = SpotifyCard,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { navController.navigate(Routes.PROFILE) },
-            ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Text(
-                        if (summary.plays == 0) "还没有听歌记录" else "${summary.plays} 次播放 · ${summary.songs} 首歌",
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        if (summary.listenMs > 0) "已听 ${com.musicapp.util.formatListen(summary.listenMs)} · 在用户页查看每首歌" else "在用户页查看每首歌的次数和时长",
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
+        if (!landscape) {
+            item { SectionHeader("听歌记录") { navController.navigate(Routes.PROFILE) } }
+            item { ListenSummaryCard(summary, Modifier.fillMaxWidth()) { navController.navigate(Routes.PROFILE) } }
         }
         if (playlists.isNotEmpty()) {
             item { SectionHeader("你的歌单") }
@@ -245,15 +245,44 @@ fun HomeScreen(mainVm: MainViewModel, navController: NavHostController) {
                 }
             }
         }
-        if (recentlyAdded.isNotEmpty()) {
-            item { SectionHeader("最近添加") }
+        if (smart.isNotEmpty()) {
+            item { SectionHeader("自动歌单") }
             item {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(recentlyAdded, key = { it.mediaId }) { song ->
-                        SongCard(song) { playerVm.playSongs(recentlyAdded, recentlyAdded.indexOf(song)) }
+                    item {
+                        KindChip("全部", smartKind == null) { smartKind = null }
+                    }
+                    items(SmartKind.entries.toList(), key = { it.name }) { kind ->
+                        val count = smart.count { it.kind == kind }
+                        if (count > 0) {
+                            KindChip("${kind.label} $count", smartKind == kind.name) {
+                                smartKind = if (smartKind == kind.name) null else kind.name
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                if (smartShown.isEmpty()) {
+                    Text(
+                        "这一类还没有足够的歌",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                } else {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(smartShown, key = { it.key }) { playlist ->
+                            SmartPlaylistCard(playlist) {
+                                navController.navigate(Routes.smart(playlist.key))
+                            }
+                        }
                     }
                 }
             }
@@ -262,6 +291,55 @@ fun HomeScreen(mainVm: MainViewModel, navController: NavHostController) {
             item { EmptyHint("没有找到音乐\n把音频文件放进手机存储后下拉刷新，或在设置中调整过滤条件") }
         }
         }
+    }
+}
+
+@Composable
+private fun ListenSummaryCard(
+    summary: com.musicapp.data.local.ListenSummary,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = SpotifyCard,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text(
+                if (summary.plays == 0) "还没有听歌记录" else "${summary.plays} 次播放 · ${summary.songs} 首歌",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                if (summary.listenMs > 0) "已听 ${com.musicapp.util.formatListen(summary.listenMs)} · 在用户页查看每首歌" else "在用户页查看每首歌的次数和时长",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) MaterialTheme.colorScheme.primary else SpotifyCard)
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            label,
+            color = if (selected) Color.Black else TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        )
     }
 }
 

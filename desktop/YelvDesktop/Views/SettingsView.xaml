@@ -1,0 +1,336 @@
+<UserControl x:Class="YelvDesktop.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:YelvDesktop.Controls"
+             xmlns:local="clr-namespace:YelvDesktop"
+             Background="Transparent"
+             FontFamily="{StaticResource BrandFont}">
+
+    <UserControl.Resources>
+        <!-- 卡片内的输入框：用比卡片亮一档的底色，避免和卡片融在一起 -->
+        <Style x:Key="Field" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Background" Value="{StaticResource ElevatedBrush}"/>
+        </Style>
+
+        <Style x:Key="SettingCard" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Padding" Value="22,20"/>
+        </Style>
+
+        <!-- 主题色圆点：选中时白色描边 + 勾 -->
+        <Style x:Key="AccentDot" TargetType="ToggleButton">
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Grid Background="Transparent">
+                            <Border x:Name="Ring" CornerRadius="999" BorderBrush="White" BorderThickness="2" Opacity="0"/>
+                            <Border x:Name="Dot" CornerRadius="999" Margin="4"
+                                    Background="{TemplateBinding Background}"/>
+                            <ui:Icon x:Name="Tick" Data="{StaticResource Ico.Check}" Width="14" Height="14"
+                                     Foreground="{Binding Background, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static local:ContrastBrushConverter.Instance}}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Ring" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Ring" Property="Opacity" Value="1"/>
+                                <Setter TargetName="Tick" Property="Opacity" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <ui:AmbientBackdrop Tint="{Binding AccentColor}" Intensity="0.4"/>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="32,26,32,40">
+
+                <!-- 页头 -->
+                <TextBlock Style="{StaticResource T.Page}" Text="设置"/>
+                <TextBlock Style="{StaticResource T.Sub}" Margin="0,8,0,0" MaxWidth="720" TextWrapping="Wrap"
+                           HorizontalAlignment="Left"
+                           Text="外观、扫描与设备相关设置保存在本机；收藏、歌单、听歌记录和主题色写入共用 MusicFile，两端同步时取最新。"/>
+
+                <!-- 音乐库 -->
+                <Border Style="{StaticResource SettingCard}" Margin="0,24,0,20">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource T.Eyebrow}" Text="音乐库"/>
+                        <TextBlock Style="{StaticResource T.H3}" Text="共用目录" Margin="0,7,0,0"/>
+                        <TextBlock Style="{StaticResource T.Sub}" Margin="0,5,0,0" TextWrapping="Wrap"
+                                   Text="电脑与手机同步的同一份音乐文件夹。扫描、过滤与统计都只读取这个目录。"/>
+
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="RootBox" Style="{StaticResource Field}"
+                                     Tag="例如 D:\Music\MusicFile"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0"
+                                        VerticalAlignment="Center">
+                                <Button Style="{StaticResource BtnSecondary}" Content="打开" Click="OnOpenRoot"
+                                        ToolTip="在资源管理器中打开曲库目录"/>
+                                <Button Style="{StaticResource BtnSecondary}" Content="应用目录" Margin="8,0,0,0"
+                                        Click="OnApplyRoot"/>
+                                <Button Style="{StaticResource BtnPrimary}" Content="重新扫描" Margin="10,0,0,0"
+                                        Click="OnRescan" ToolTip="按当前目录与过滤条件重新扫描曲库"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource Hairline}" Margin="0,18,0,14"/>
+
+                        <Grid>
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel Margin="0,0,28,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource T.H2}" FontSize="22"
+                                                   Text="{Binding Lib.Songs.Count}"/>
+                                        <TextBlock Style="{StaticResource T.Caption}" Text="首" Margin="4,0,0,4"
+                                                   VerticalAlignment="Bottom"/>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource T.Caption}" Text="歌曲" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <Border Width="1" Height="36" Background="{StaticResource DividerBrush}"
+                                        Margin="0,0,28,0"/>
+                                <StackPanel Margin="0,0,28,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource T.H2}" FontSize="22"
+                                                   Text="{Binding Lib.Albums.Count}"/>
+                                        <TextBlock Style="{StaticResource T.Caption}" Text="张" Margin="4,0,0,4"
+                                                   VerticalAlignment="Bottom"/>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource T.Caption}" Text="专辑" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <Border Width="1" Height="36" Background="{StaticResource DividerBrush}"
+                                        Margin="0,0,28,0"/>
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource T.H2}" FontSize="22"
+                                                   Text="{Binding Lib.Artists.Count}"/>
+                                        <TextBlock Style="{StaticResource T.Caption}" Text="位" Margin="4,0,0,4"
+                                                   VerticalAlignment="Bottom"/>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource T.Caption}" Text="艺人" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock x:Name="RootHint" Style="{StaticResource T.Caption}"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <TextBlock Style="{StaticResource T.Caption}" Margin="0,10,0,0">
+                            <Run Text="当前扫描条件：≥ "/><Run Text="{Binding Lib.MinDurationSec, Mode=OneWay}"/><Run Text=" 秒 · ≥ "/><Run Text="{Binding Lib.MinSizeKb, Mode=OneWay}"/><Run Text=" KB"/>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <!-- 两列区块 -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="20"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 左列：扫描过滤 / 两端同步 -->
+                    <StackPanel Grid.Column="0">
+                        <Border Style="{StaticResource SettingCard}" Margin="0,0,0,20">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource T.Eyebrow}" Text="扫描过滤"/>
+                                <TextBlock Style="{StaticResource T.H3}" Text="忽略太短或太小的文件" Margin="0,7,0,0"/>
+                                <TextBlock Style="{StaticResource T.Sub}" Margin="0,5,0,0" TextWrapping="Wrap"
+                                           Text="低于阈值的文件不会进入曲库，用来滤掉提示音、残缺文件和缓存片段。"/>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource T.Caption}" Text="最短时长（秒）"
+                                                   Margin="0,0,0,6"/>
+                                        <TextBox x:Name="MinDur" Style="{StaticResource Field}" Width="104" Tag="30"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="14,0,0,0">
+                                        <TextBlock Style="{StaticResource T.Caption}" Text="最小体积（KB）"
+                                                   Margin="0,0,0,6"/>
+                                        <TextBox x:Name="MinSize" Style="{StaticResource Field}" Width="116" Tag="100"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <Grid Margin="0,12,0,0">
+                                    <Button Style="{StaticResource BtnSecondary}" Content="应用过滤"
+                                            HorizontalAlignment="Left" Click="OnApplyFilter"/>
+                                    <TextBlock x:Name="FilterHint" Style="{StaticResource T.Caption}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource T.Eyebrow}" Text="两端同步"/>
+                                <TextBlock Style="{StaticResource T.H3}" Text="与手机共用曲库和听歌数据" Margin="0,7,0,0"/>
+                                <TextBlock Style="{StaticResource T.Sub}" Margin="0,5,0,0" TextWrapping="Wrap"
+                                           Text="调用 scripts/sync-music.ps1：音乐、歌词、封面，以及 MusicFile/user/ 里的收藏、不喜欢、歌单、听歌记录和可同步设置都会双向合并，每条取最新版本。需要手机连接 USB 并开启调试。"/>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                                    <Button Style="{StaticResource BtnPrimary}" Command="{Binding SyncCommand}"
+                                            ToolTip="运行同步脚本">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:Icon Width="15" Height="15" VerticalAlignment="Center">
+                                                <ui:Icon.RenderTransform>
+                                                    <RotateTransform x:Name="SyncSpin" CenterX="7.5" CenterY="7.5"/>
+                                                </ui:Icon.RenderTransform>
+                                                <ui:Icon.Style>
+                                                    <Style TargetType="{x:Type ui:Icon}">
+                                                        <Setter Property="Data" Value="{StaticResource Ico.Sync}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Syncing}" Value="True">
+                                                                <DataTrigger.EnterActions>
+                                                                    <BeginStoryboard x:Name="SpinBoard">
+                                                                        <Storyboard RepeatBehavior="Forever">
+                                                                            <DoubleAnimation
+                                                                                Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                                From="0" To="360" Duration="0:0:0.9"/>
+                                                                        </Storyboard>
+                                                                    </BeginStoryboard>
+                                                                </DataTrigger.EnterActions>
+                                                                <DataTrigger.ExitActions>
+                                                                    <StopStoryboard BeginStoryboardName="SpinBoard"/>
+                                                                </DataTrigger.ExitActions>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Icon.Style>
+                                            </ui:Icon>
+                                            <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="立即同步"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Syncing}" Value="True">
+                                                                <Setter Property="Text" Value="正在同步…"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock x:Name="SyncText" Style="{StaticResource T.Sub}" Margin="14,0,0,0"
+                                               VerticalAlignment="Center" Text="尚未同步"/>
+                                    <Button Style="{StaticResource BtnSecondary}" Margin="10,0,0,0"
+                                            Command="{Binding CancelSyncCommand}"
+                                            Visibility="{Binding Syncing, Converter={x:Static local:TruthyVisibilityConverter.Instance}}">
+                                        <TextBlock Text="取消"/>
+                                    </Button>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <TextBlock Style="{StaticResource T.Sub}" Text="{Binding DeviceStatus}" VerticalAlignment="Center"/>
+                                    <Button Style="{StaticResource BtnSecondary}" Margin="10,0,0,0"
+                                            Command="{Binding DetectDeviceCommand}">
+                                        <TextBlock Text="重新检测"/>
+                                    </Button>
+                                </StackPanel>
+                                <TextBox x:Name="SyncLogBox" Margin="0,12,0,0" Height="190"
+                                         Text="{Binding SyncLog, Mode=OneWay}" IsReadOnly="True"
+                                         FontFamily="Consolas, Cascadia Mono" FontSize="11.5"
+                                         Background="#14161A" Foreground="#C9D1D9" BorderThickness="0"
+                                         Padding="10,8" TextWrapping="NoWrap"
+                                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                                <TextBlock Style="{StaticResource T.Caption}" Margin="0,14,0,0" TextWrapping="Wrap"
+                                           Text="同步过程中可以继续浏览和播放，结束后会在这里显示结果。"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- 右列：外观 / 用户 -->
+                    <StackPanel Grid.Column="2">
+                        <Border Style="{StaticResource SettingCard}" Margin="0,0,0,20">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource T.Eyebrow}" Text="外观"/>
+                                <TextBlock Style="{StaticResource T.H3}" Text="主题色" Margin="0,7,0,0"/>
+                                <TextBlock Style="{StaticResource T.Sub}" Margin="0,5,0,0" TextWrapping="Wrap"
+                                           Text="强调色会同步用于按钮、选中态，以及发现页顶部的光晕。"/>
+
+                                <ItemsControl x:Name="AccentDots" Margin="0,16,0,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <ToggleButton Style="{StaticResource AccentDot}" Background="{Binding Hex}"
+                                                          Tag="{Binding Index}" Margin="0,0,10,0"
+                                                          ToolTip="{Binding Name}" Click="OnAccentClick"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Border Style="{StaticResource Hairline}" Margin="0,18,0,14"/>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource T.Body}" Text="封面背景模糊"/>
+                                        <TextBlock Style="{StaticResource T.Caption}" Margin="0,4,0,0"
+                                                   TextWrapping="Wrap" Text="播放页用封面取色做柔和的虚化背景。"/>
+                                    </StackPanel>
+                                    <ToggleButton Grid.Column="1" Style="{StaticResource Switch}" VerticalAlignment="Center"
+                                                  IsChecked="{Binding BlurCover, Mode=OneWay}"
+                                                  Command="{Binding ToggleBlurCommand}"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource T.Eyebrow}" Text="用户"/>
+                                <TextBlock Style="{StaticResource T.H3}" Text="听歌身份" Margin="0,7,0,0"/>
+                                <TextBlock Style="{StaticResource T.Sub}" Margin="0,5,0,0" TextWrapping="Wrap"
+                                           Text="用于区分不同用户的听歌数据。留空时使用 default；每个身份在 MusicFile/user/&lt;ID&gt;/profile.json 里各存一份收藏、歌单和记录。 手机与电脑必须填同一个 ID，两端才会互相合并。"/>
+
+                                <Grid Margin="0,14,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="40" Height="40" CornerRadius="20"
+                                            Background="{StaticResource ElevatedBrush}">
+                                        <TextBlock x:Name="AvatarGlyph" Text="夜"
+                                            FontSize="14" FontWeight="Bold" Foreground="White"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBox x:Name="UserBox" Grid.Column="1" Style="{StaticResource Field}"
+                                             Margin="10,0,0,0" Tag="昵称或 ID" TextChanged="OnUserTextChanged"/>
+                                </Grid>
+
+                                <Grid Margin="0,12,0,0">
+                                    <Button Style="{StaticResource BtnSecondary}" Content="保存 ID"
+                                            HorizontalAlignment="Left" Click="OnSaveUser"/>
+                                    <TextBlock x:Name="UserHint" Style="{StaticResource T.Caption}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Style="{StaticResource T.Caption}" Margin="0,26,0,0" TextWrapping="Wrap"
+                           Text="设备相关设置（曲库目录、音量）保存在本机 %LOCALAPPDATA%\YelvDesktop\prefs.json；收藏、歌单、听歌记录与主题色等写入共用 MusicFile/user/，两端同步。"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>
+

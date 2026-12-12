@@ -84,6 +84,7 @@ fun SettingsScreen(mainVm: MainViewModel, navController: NavHostController) {
     }
     var picker by remember { mutableStateOf<String?>(null) }
     var showJamendoDialog by remember { mutableStateOf(false) }
+    var showAuddDialog by remember { mutableStateOf(false) }
     var showSidecarDialog by remember { mutableStateOf(false) }
     var showFolders by remember { mutableStateOf(false) }
     var folderPick by remember { mutableStateOf(setOf<String>()) }
@@ -213,6 +214,12 @@ fun SettingsScreen(mainVm: MainViewModel, navController: NavHostController) {
         item { SettingsSection("在线") }
         item {
             SettingsRow(
+                "听歌识曲令牌",
+                if (settings.auddToken.isBlank()) "未设置" else "已设置",
+            ) { showAuddDialog = true }
+        }
+        item {
+            SettingsRow(
                 "Jamendo Client ID",
                 if (settings.jamendoClientId.isBlank()) "未设置" else settings.jamendoClientId.take(4) + "…",
             ) { showJamendoDialog = true }
@@ -287,7 +294,7 @@ fun SettingsScreen(mainVm: MainViewModel, navController: NavHostController) {
         item {
             SettingsRow(
                 "歌词/封面数据目录",
-                if (settings.sidecarDir.isBlank()) "自动（歌曲同目录）" else settings.sidecarDir.substringAfterLast('/'),
+                if (settings.sidecarDir.isBlank()) "自动（音乐库的 info / lyrics / covers）" else settings.sidecarDir.substringAfterLast('/'),
             ) { showSidecarDialog = true }
         }
         item {
@@ -417,6 +424,18 @@ fun SettingsScreen(mainVm: MainViewModel, navController: NavHostController) {
                 showJamendoDialog = false
             },
             onDismiss = { showJamendoDialog = false },
+        )
+    }
+    if (showAuddDialog) {
+        TextInputDialog(
+            title = "AudD 令牌",
+            initial = settings.auddToken,
+            confirmLabel = "保存",
+            onConfirm = {
+                scope.launch { mainVm.settingsStore.setAuddToken(it) }
+                showAuddDialog = false
+            },
+            onDismiss = { showAuddDialog = false },
         )
     }
     when (picker) {

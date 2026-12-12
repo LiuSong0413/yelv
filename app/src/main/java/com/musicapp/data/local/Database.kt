@@ -16,6 +16,10 @@ data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val createdAt: Long,
+    /** Stable id used in the shared profile; local autoincrement ids never leave the device. */
+    val syncId: String = "",
+    /** Last local change (create/rename/song add/remove/reorder); drives the shared merge. */
+    val updatedAt: Long = 0,
 )
 
 @Entity(tableName = "playlist_songs", primaryKeys = ["playlistId", "mediaId"])
@@ -28,6 +32,12 @@ data class PlaylistSongRef(
 
 @Entity(tableName = "favorites")
 data class FavoriteEntity(
+    @PrimaryKey val mediaId: String,
+    val addedAt: Long,
+)
+
+@Entity(tableName = "dislikes")
+data class DislikeEntity(
     @PrimaryKey val mediaId: String,
     val addedAt: Long,
 )
@@ -45,7 +55,30 @@ data class PlayHistoryEntity(
     val mediaId: String,
     val playedAt: Long,
     val listenMs: Long = 0,
+    /** Shared id (`h-<at>-<rand>`) once the row has been synced; empty for local-only rows. */
+    val syncId: String = "",
 )
+
+/** Local deletion marker so removals survive the next merge with the other end. */
+@Entity(tableName = "sync_tombstones", primaryKeys = ["kind", "key"])
+data class SyncTombstoneEntity(
+    val kind: String,
+    /** Song key for favourites/dislikes, playlist sync id for playlists. */
+    val key: String,
+    val at: Long,
+)
+
+@Dao
+interface SyncTombstoneDao {
+    @Query("SELECT * FROM sync_tombstones WHERE kind = :kind")
+    suspend fun byKind(kind: String): List<SyncTombstoneEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(entity: SyncTombstoneEntity)
+
+    @Query("DELETE FROM sync_tombstones WHERE kind = :kind AND `key` = :key")
+    suspend fun remove(kind: String, key: String)
+}
 
 data class RankedCount(val mediaId: String, val cnt: Int, val listenMs: Long)
 
@@ -56,11 +89,29 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<PlaylistEntity>>
 
+    @Query("SELECT * FROM playlists")
+    suspend fun getAll(): List<PlaylistEntity>
+
+    @Query("SELECT * FROM playlists WHERE id = :id LIMIT 1")
+    suspend fun byId(id: Long): PlaylistEntity?
+
+    @Query("SELECT * FROM playlists WHERE syncId = :syncId LIMIT 1")
+    suspend fun bySyncId(syncId: String): PlaylistEntity?
+
     @Insert
     suspend fun insert(playlist: PlaylistEntity): Long
 
-    @Query("UPDATE playlists SET name = :name WHERE id = :id")
-    suspend fun rename(id: Long, name: String)
+    @Query("UPDATE playlists SET name = :name, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun rename(id: Long, name: String, updatedAt: Long)
+
+    @Query("UPDATE playlists SET name = :name, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateMeta(id: Long, name: String, updatedAt: Long)
+
+    @Query("UPDATE playlists SET syncId = :syncId WHERE id = :id")
+    suspend fun setSyncId(id: Long, syncId: String)
+
+    @Query("UPDATE playlists SET updatedAt = :updatedAt WHERE id = :id")
+    suspend fun touch(id: Long, updatedAt: Long)
 
     @Query("DELETE FROM playlists WHERE id = :id")
     suspend fun delete(id: Long)
@@ -95,6 +146,9 @@ interface FavoriteDao {
     @Query("SELECT * FROM favorites ORDER BY addedAt DESC")
     fun observeAll(): Flow<List<FavoriteEntity>>
 
+    @Query("SELECT * FROM favorites")
+    suspend fun getAll(): List<FavoriteEntity>
+
     @Query("SELECT EXISTS(SELECT 1 FROM favorites WHERE mediaId = :mediaId)")
     fun isFavorite(mediaId: String): Flow<Boolean>
 
@@ -109,9 +163,30 @@ interface FavoriteDao {
 }
 
 @Dao
+interface DislikeDao {
+    @Query("SELECT mediaId FROM dislikes")
+    fun observeIds(): Flow<List<String>>
+
+    @Query("SELECT * FROM dislikes")
+    suspend fun getAll(): List<DislikeEntity>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM dislikes WHERE mediaId = :mediaId)")
+    fun isDisliked(mediaId: String): Flow<Boolean>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun add(entity: DislikeEntity)
+
+    @Query("DELETE FROM dislikes WHERE mediaId = :mediaId")
+    suspend fun remove(mediaId: String)
+}
+
+@Dao
 interface RecentPlayDao {
     @Query("SELECT * FROM recent_plays ORDER BY playedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<RecentPlayEntity>>
+
+    @Query("SELECT * FROM recent_plays")
+    suspend fun getAll(): List<RecentPlayEntity>
 
     @Query("SELECT * FROM recent_plays WHERE playCount > 1 ORDER BY playCount DESC, playedAt DESC LIMIT :limit")
     fun observeMostPlayed(limit: Int): Flow<List<RecentPlayEntity>>
@@ -121,6 +196,10 @@ interface RecentPlayDao {
             "VALUES (:mediaId, :playedAt, COALESCE((SELECT playCount FROM recent_plays WHERE mediaId = :mediaId), 0) + 1)"
     )
     suspend fun record(mediaId: String, playedAt: Long)
+
+    /** Imported value from the shared profile: the other end's counter is taken as-is. */
+    @Query("INSERT OR REPLACE INTO recent_plays (mediaId, playedAt, playCount) VALUES (:mediaId, :playedAt, :count)")
+    suspend fun upsert(mediaId: String, playedAt: Long, count: Int)
 
     @Query("DELETE FROM recent_plays")
     suspend fun clear()
@@ -133,6 +212,12 @@ interface RecentPlayDao {
 interface PlayHistoryDao {
     @Insert
     suspend fun insert(e: PlayHistoryEntity): Long
+
+    @Query("SELECT * FROM play_history")
+    suspend fun getAll(): List<PlayHistoryEntity>
+
+    @Query("UPDATE play_history SET syncId = :syncId WHERE id = :id")
+    suspend fun setSyncId(id: Long, syncId: String)
 
     @Query("UPDATE play_history SET listenMs = listenMs + :delta WHERE id = :id")
     suspend fun addListen(id: Long, delta: Long)
@@ -153,14 +238,46 @@ interface PlayHistoryDao {
     suspend fun purgeMedia(mediaId: String)
 }
 
+@Entity(tableName = "song_identity")
+data class SongIdentityEntity(
+    @PrimaryKey val mediaId: String,
+    val fingerprint: String,
+    val path: String,
+    val updatedAt: Long,
+)
+
+@Dao
+interface SongIdentityDao {
+    @Query("SELECT * FROM song_identity")
+    suspend fun all(): List<SongIdentityEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(rows: List<SongIdentityEntity>)
+
+    @Query("DELETE FROM song_identity WHERE mediaId = :mediaId")
+    suspend fun remove(mediaId: String)
+}
+
 @Database(
-    entities = [PlaylistEntity::class, PlaylistSongRef::class, FavoriteEntity::class, RecentPlayEntity::class, PlayHistoryEntity::class],
-    version = 3,
+    entities = [
+        PlaylistEntity::class,
+        PlaylistSongRef::class,
+        FavoriteEntity::class,
+        DislikeEntity::class,
+        RecentPlayEntity::class,
+        PlayHistoryEntity::class,
+        SongIdentityEntity::class,
+        SyncTombstoneEntity::class,
+    ],
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun favoriteDao(): FavoriteDao
+    abstract fun dislikeDao(): DislikeDao
     abstract fun recentPlayDao(): RecentPlayDao
     abstract fun playHistoryDao(): PlayHistoryDao
+    abstract fun songIdentityDao(): SongIdentityDao
+    abstract fun syncTombstoneDao(): SyncTombstoneDao
 }

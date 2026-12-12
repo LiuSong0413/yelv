@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.musicapp.data.model.Song
 import com.musicapp.data.repo.MusicLibrary
+import com.musicapp.data.repo.PlaylistRepository
 import com.musicapp.lyrics.LyricLine
 import com.musicapp.lyrics.LyricsRepository
 import com.musicapp.playback.PlaybackConnection
@@ -85,6 +86,7 @@ class PlayerViewModel @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val connection: PlaybackConnection,
     private val library: MusicLibrary,
+    private val playlistRepo: PlaylistRepository,
     private val lyricsRepo: LyricsRepository,
     private val settingsStore: com.musicapp.data.prefs.SettingsStore,
 ) : ViewModel() {
@@ -254,11 +256,22 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun playSongs(songs: List<Song>, startIndex: Int = 0) {
+    fun playSongs(songs: List<Song>, startIndex: Int = 0, includeDisliked: Boolean = false) {
         val c = controller ?: return
         if (songs.isEmpty()) return
+        viewModelScope.launch {
+            val blocked = if (includeDisliked) emptySet() else playlistRepo.dislikedIds.first()
+            playSongsNow(c, songs, startIndex, blocked)
+        }
+    }
+
+    private fun playSongsNow(c: MediaController, songs: List<Song>, startIndex: Int, blocked: Set<String>) {
+        val kept = songs.filterIndexed { index, song -> index == startIndex || song.mediaId !in blocked }
+        if (kept.isEmpty()) return
+        val startId = songs.getOrNull(startIndex)?.mediaId
+        val newIndex = kept.indexOfFirst { it.mediaId == startId }.coerceAtLeast(0)
         queueDirty = true
-        c.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0)
+        c.setMediaItems(kept.map { it.toMediaItem() }, newIndex, 0)
         c.prepare()
         c.playWhenReady = true
     }
@@ -281,6 +294,10 @@ class PlayerViewModel @Inject constructor(
 
     fun togglePlayPause() {
         val c = controller ?: return
+        if (c.playbackState == Player.STATE_IDLE && c.mediaItemCount > 0) c.prepare()
+        if (c.playbackState == Player.STATE_ENDED && c.mediaItemCount > 0) {
+            c.seekTo(c.currentMediaItemIndex.coerceAtLeast(0), 0)
+        }
         if (c.isPlaying) c.pause() else if (c.mediaItemCount > 0) c.play()
     }
 

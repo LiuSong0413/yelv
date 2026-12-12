@@ -1,0 +1,186 @@
+<UserControl x:Class="YelvDesktop.Views.ProfileView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:YelvDesktop"
+             xmlns:v="clr-namespace:YelvDesktop.Views"
+             xmlns:ui="clr-namespace:YelvDesktop.Controls"
+             Background="{StaticResource BgBrush}">
+    <UserControl.Resources>
+        <local:SongArtConverter x:Key="Art"/>
+        <v:RankBrushConverter x:Key="RankBrush"/>
+
+        <!-- 统计卡：三张等宽卡片 -->
+        <Style x:Key="StatCard" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Padding" Value="20,17"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <ui:AmbientBackdrop Tint="{Binding AccentColor}" Intensity="0.45"/>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="32,26,32,32">
+                <!-- 页头 -->
+                <TextBlock Style="{StaticResource T.Page}" Text="听歌记录"/>
+                <TextBlock Style="{StaticResource T.Sub}" Text="所有收听数据仅保存在这台电脑上" Margin="0,6,0,0"/>
+
+                <!-- 统计卡 -->
+                <Grid Margin="0,22,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource StatCard}">
+                        <StackPanel>
+                            <Border Width="26" Height="3" CornerRadius="2" HorizontalAlignment="Left"
+                                    Background="{DynamicResource AccentBrush}" Margin="0,0,0,13"/>
+                            <StackPanel Orientation="Horizontal">
+                                <ui:Icon Data="{StaticResource Ico.Play.Fill}" Width="13" Height="13"
+                                         Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="播放次数" Style="{StaticResource T.Caption}" Margin="7,0,0,0"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource T.H1}" Margin="0,10,0,0"
+                                       Text="{Binding SummaryPlays, StringFormat={}{0:N0}}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource StatCard}">
+                        <StackPanel>
+                            <Border Width="26" Height="3" CornerRadius="2" HorizontalAlignment="Left"
+                                    Background="{DynamicResource AccentBrush}" Margin="0,0,0,13"/>
+                            <StackPanel Orientation="Horizontal">
+                                <ui:Icon Data="{StaticResource Ico.Note}" Width="13" Height="13"
+                                         Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="歌曲数" Style="{StaticResource T.Caption}" Margin="7,0,0,0"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource T.H1}" Margin="0,10,0,0"
+                                       Text="{Binding SummarySongs, StringFormat={}{0:N0}}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource StatCard}" Margin="0">
+                        <StackPanel>
+                            <Border Width="26" Height="3" CornerRadius="2" HorizontalAlignment="Left"
+                                    Background="{DynamicResource AccentBrush}" Margin="0,0,0,13"/>
+                            <StackPanel Orientation="Horizontal">
+                                <ui:Icon Data="{StaticResource Ico.Timer}" Width="13" Height="13"
+                                         Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="累计时长" Style="{StaticResource T.Caption}" Margin="7,0,0,0"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource T.H1}" Margin="0,10,0,0"
+                                       Text="{Binding SummaryListen}"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 听歌排行 -->
+                <StackPanel x:Name="RankSection" Margin="0,34,0,0" Visibility="Collapsed">
+                    <Grid Margin="0,0,0,10">
+                        <TextBlock Style="{StaticResource T.H2}" Text="听歌排行"/>
+                        <TextBlock x:Name="RankCount" Style="{StaticResource T.Caption}"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <ItemsControl x:Name="Rank">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource BtnRow}" Click="OnPlayRow" Margin="0,1"
+                                        ToolTip="{Binding ListenText}">
+                                    <Border CornerRadius="8" Padding="12,7">
+                                        <Border.Background>
+                                            <MultiBinding
+                                                Converter="{x:Static local:CurrentRowBrushConverter.Instance}">
+                                                <Binding Path="Song"/>
+                                                <Binding Path="DataContext.Current"
+                                                         RelativeSource="{RelativeSource FindAncestor, AncestorType={x:Type Window}}"/>
+                                            </MultiBinding>
+                                        </Border.Background>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="34"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Text="{Binding Index}" FontSize="18" FontWeight="Bold"
+                                                       VerticalAlignment="Center" TextAlignment="Center"
+                                                       Foreground="{Binding Index, Converter={StaticResource RankBrush}}"/>
+
+                                            <ui:CoverImage Grid.Column="1" Width="48" Height="48" SourceRadius="6"
+                                                           ui:AsyncArt.Song="{Binding Song}"/>
+
+                                            <StackPanel Grid.Column="2" Margin="14,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock FontSize="14" FontWeight="Bold"
+                                                           TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.Foreground>
+                                                        <MultiBinding
+                                                            Converter="{x:Static local:TitleBrushConverter.Instance}">
+                                                            <Binding Path="Song"/>
+                                                            <Binding Path="DataContext.Current"
+                                                                     RelativeSource="{RelativeSource FindAncestor, AncestorType={x:Type Window}}"/>
+                                                        </MultiBinding>
+                                                    </TextBlock.Foreground>
+                                                    <Run Text="{Binding Song.Title, Mode=OneWay}"/>
+                                                </TextBlock>
+                                                <TextBlock Style="{StaticResource T.Sub}" Margin="0,2,0,0"
+                                                           Text="{Binding Song.Artist}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="3" Orientation="Horizontal"
+                                                        VerticalAlignment="Center">
+                                                <ui:PlayingBars Width="14" Height="12" Margin="0,0,10,0"
+                                                                Fill="{DynamicResource AccentBrush}">
+                                                    <ui:PlayingBars.Visibility>
+                                                        <MultiBinding
+                                                            Converter="{x:Static local:CurrentPlayingVisibilityConverter.Instance}">
+                                                            <Binding Path="Song"/>
+                                                            <Binding Path="DataContext.Current"
+                                                                     RelativeSource="{RelativeSource FindAncestor, AncestorType={x:Type Window}}"/>
+                                                            <Binding Path="DataContext.IsPlaying"
+                                                                     RelativeSource="{RelativeSource FindAncestor, AncestorType={x:Type Window}}"/>
+                                                        </MultiBinding>
+                                                    </ui:PlayingBars.Visibility>
+                                                </ui:PlayingBars>
+                                                <Border Background="#12FFFFFF" CornerRadius="999" Padding="10,4">
+                                                    <TextBlock Style="{StaticResource T.Caption}"
+                                                               Foreground="{StaticResource TextSecondaryBrush}">
+                                                        <Run Text="{Binding Count, Mode=OneWay}"/><Run Text=" 次"/>
+                                                    </TextBlock>
+                                                </Border>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!-- 空状态 -->
+                <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center" Margin="0,72,0,0"
+                            Visibility="Collapsed">
+                    <Border Width="104" Height="104" CornerRadius="999" Background="#14FFFFFF"
+                            HorizontalAlignment="Center">
+                        <ui:Icon Data="{StaticResource Ico.History}" Width="44" Height="44"
+                                 Foreground="{StaticResource TextTertiaryBrush}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Style="{StaticResource T.H2}" Text="还没有听歌记录"
+                               HorizontalAlignment="Center" Margin="0,20,0,0"/>
+                    <TextBlock Style="{StaticResource T.Sub}"
+                               Text="播放任意歌曲后，这里会自动统计你的收听排行"
+                               HorizontalAlignment="Center" Margin="0,8,0,0" TextAlignment="Center"
+                               MaxWidth="420"/>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

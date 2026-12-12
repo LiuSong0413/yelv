@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.DropdownMenu
@@ -65,6 +66,13 @@ fun SongRow(
             value = false
         } else {
             actions.isFavorite(song.mediaId).collect { value = it }
+        }
+    }
+    val disliked by produceState(initialValue = false, menuOpen, song.mediaId) {
+        if (!menuOpen) {
+            value = false
+        } else {
+            actions.isDisliked(song.mediaId).collect { value = it }
         }
     }
     Row(
@@ -137,6 +145,11 @@ fun SongRow(
                             )
                         },
                         onClick = { actions.toggleFavorite(song); menuOpen = false },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (disliked) "移出不喜欢" else "不喜欢", color = Color.White) },
+                        leadingIcon = { Icon(Icons.Rounded.ThumbDown, null, tint = TextSecondary) },
+                        onClick = { actions.toggleDislike(song); menuOpen = false },
                     )
                     DropdownMenuItem(
                         text = { Text("添加到歌单", color = Color.White) },

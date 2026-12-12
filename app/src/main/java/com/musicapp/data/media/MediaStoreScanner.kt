@@ -11,6 +11,25 @@ import javax.inject.Singleton
 class MediaStoreScanner @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
+    /** Every music row id, ignoring the duration/size filters: used to spot orphan user data. */
+    fun allAudioIds(): Set<String> {
+        val ids = HashSet<String>()
+        context.contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Audio.Media._ID),
+            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+            null,
+            null,
+        )?.use { c ->
+            val col = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            while (c.moveToNext()) {
+                ids += android.content.ContentUris.withAppendedId(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, c.getLong(col)).toString()
+            }
+        }
+        return ids
+    }
+
     fun scanSongs(minDurationMs: Long, minSizeBytes: Long, sortOrder: String): List<Song> {
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -25,6 +44,7 @@ class MediaStoreScanner @Inject constructor(
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.GENRE,
         )
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND " +
             "${MediaStore.Audio.Media.DURATION} >= ? AND ${MediaStore.Audio.Media.SIZE} >= ?"
@@ -51,6 +71,7 @@ class MediaStoreScanner @Inject constructor(
             val dataCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val sizeCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
             val addedCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val genreCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.GENRE)
             while (c.moveToNext()) {
                 songs += Song(
                     id = c.getLong(idCol),
@@ -65,6 +86,7 @@ class MediaStoreScanner @Inject constructor(
                     path = c.getString(dataCol) ?: "",
                     size = c.getLong(sizeCol),
                     dateAdded = c.getLong(addedCol),
+                    genre = c.getString(genreCol) ?: "",
                 )
             }
         }

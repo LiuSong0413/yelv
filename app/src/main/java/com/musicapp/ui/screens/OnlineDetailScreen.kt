@@ -111,7 +111,7 @@ class OnlineDetailViewModel @Inject constructor(
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalPublicDir(
                 Environment.DIRECTORY_MUSIC,
-                "Archive/${item.id}/${track.name}",
+                com.musicapp.util.LibraryPaths.musicSubPath("${item.title}-${track.name}"),
             )
         dm.enqueue(req)
         Toast.makeText(context, "已开始下载：${track.title}", Toast.LENGTH_SHORT).show()

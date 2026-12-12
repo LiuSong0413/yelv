@@ -139,24 +139,9 @@ class AlbumArtFetcher(
                 null,
             )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
         }.getOrNull() ?: return null
-        val audioFile = java.io.File(path)
-        val audioDir = audioFile.parentFile ?: return null
-        val base = audioFile.nameWithoutExtension
         val dir = settingsStore.settings.first().sidecarDir
-        val candidates = mutableListOf<java.io.File>()
-        for (ext in listOf("jpg", "jpeg", "png", "webp")) {
-            candidates += java.io.File(audioDir, "$base.$ext")
-            if (dir.isNotBlank()) candidates += java.io.File(dir, "$base.$ext")
-        }
-        for (name in listOf("folder.jpg", "cover.jpg", "folder.png", "cover.png")) {
-            candidates += java.io.File(audioDir, name)
-        }
-        for (f in candidates) {
-            if (f.exists() && f.canRead()) {
-                runCatching { f.readBytes() }.getOrNull()?.let { return it }
-            }
-        }
-        return null
+        val file = com.musicapp.util.Sidecar.coverFile(path, dir) ?: return null
+        return runCatching { file.readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     class Factory(

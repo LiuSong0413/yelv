@@ -1,0 +1,263 @@
+<UserControl x:Class="YelvDesktop.Views.LibraryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:YelvDesktop"
+             xmlns:v="clr-namespace:YelvDesktop.Views"
+             xmlns:ui="clr-namespace:YelvDesktop.Controls">
+    <UserControl.Resources>
+        <local:SongArtConverter x:Key="Art"/>
+        <local:ArtistArtConverter x:Key="ArtistArt"/>
+        <local:PlaylistIconConverter x:Key="PlaylistIcon"/>
+        <local:PlaylistBrushConverter x:Key="PlaylistBrush"/>
+
+        <DataTemplate x:Key="SongTemplate">
+            <v:SongRow Margin="0,1"/>
+        </DataTemplate>
+
+        <DataTemplate x:Key="AlbumTemplate">
+            <Button Style="{StaticResource BtnBare}" Width="168" Margin="0,0,20,26" Click="OnAlbum" Tag="{Binding}"
+                    ToolTip="{Binding Title}">
+                <StackPanel>
+                    <Grid Width="168" Height="168">
+                        <ui:CoverImage Width="168" Height="168" ui:AsyncArt.Album="{Binding}" SourceRadius="10"/>
+                        <Border Width="42" Height="42" CornerRadius="21" Background="{DynamicResource AccentBrush}"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Opacity" Value="0"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                            <Setter Property="Opacity" Value="1"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <ui:Icon Data="{StaticResource Ico.Play}" Width="20" Height="20" Foreground="Black"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource T.Body}" FontWeight="Bold" Margin="0,10,0,0"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Artist}" Style="{StaticResource T.Sub}" Margin="0,2,0,0"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="ArtistTemplate">
+            <Button Style="{StaticResource BtnBare}" Width="340" Margin="0,0,18,10" Click="OnArtist" Tag="{Binding}">
+                <Border Background="#0AFFFFFF" CornerRadius="10" Padding="12,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="64"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ui:CoverImage Width="64" Height="64" ui:AsyncArt.Artist="{Binding}" SourceRadius="32">
+                            <ui:Icon Data="{StaticResource Ico.Person}" Width="26" Height="26"
+                                     Foreground="{StaticResource TextTertiaryBrush}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </ui:CoverImage>
+                        <StackPanel Grid.Column="1" Margin="14,0,10,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" Style="{StaticResource T.Body}" FontWeight="Bold"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Style="{StaticResource T.Caption}" Margin="0,3,0,0">
+                                <Run Text="{Binding SongCount, Mode=OneWay}"/><Run Text=" 首歌曲 · "/><Run Text="{Binding AlbumCount, Mode=OneWay}"/><Run Text=" 张专辑"/>
+                            </TextBlock>
+                        </StackPanel>
+                        <ui:Icon Grid.Column="2" Data="{StaticResource Ico.ChevronRight}" Width="16" Height="16"
+                                 Foreground="{StaticResource TextTertiaryBrush}" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="GenreTemplate">
+            <Button Style="{StaticResource BtnBare}" Width="220" Margin="0,0,16,14" Click="OnGenre" Tag="{Binding}">
+                <Border CornerRadius="10" Padding="12,10">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#FF242424" Offset="0"/>
+                            <GradientStop Color="#FF181818" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="44"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="44" Height="44" CornerRadius="8" Background="#14FFFFFF">
+                            <ui:Icon Data="{StaticResource Ico.Wave}" Width="20" Height="20"
+                                     Foreground="{DynamicResource AccentBrush}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" Style="{StaticResource T.Body}" FontWeight="Bold"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Style="{StaticResource T.Caption}" Margin="0,2,0,0">
+                                <Run Text="{Binding SongCount, Mode=OneWay}"/><Run Text=" 首歌曲"/>
+                            </TextBlock>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="FolderTemplate">
+            <Button Style="{StaticResource BtnBare}" Width="260" Margin="0,0,16,14" Click="OnFolder" Tag="{Binding}">
+                <Border Background="#0AFFFFFF" CornerRadius="10" Padding="12,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="44"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="44" Height="44" CornerRadius="8" Background="#14FFFFFF">
+                            <ui:Icon Data="{StaticResource Ico.Folder}" Width="20" Height="20"
+                                     Foreground="{StaticResource TextSecondaryBrush}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" Style="{StaticResource T.Body}" FontWeight="Bold"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Style="{StaticResource T.Caption}" Margin="0,2,0,0">
+                                <Run Text="{Binding SongCount, Mode=OneWay}"/><Run Text=" 首歌曲"/>
+                            </TextBlock>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PlaylistTemplate">
+            <Button Style="{StaticResource BtnBare}" Width="320" Margin="0,0,16,14" Click="OnPlaylist" Tag="{Binding}">
+                <Border Background="#0AFFFFFF" CornerRadius="10" Padding="10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="52"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="52" Height="52" CornerRadius="8" Background="{Binding Id, Converter={StaticResource PlaylistBrush}}">
+                            <ui:Icon Data="{Binding Id, Converter={StaticResource PlaylistIcon}}" Width="20" Height="20"
+                                     Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="13,0,10,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" Style="{StaticResource T.Body}" FontWeight="Bold"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Style="{StaticResource T.Caption}" Margin="0,3,0,0">
+                                <Run Text="{Binding Songs.Count, Mode=OneWay}"/><Run Text=" 首歌曲"/>
+                            </TextBlock>
+                        </StackPanel>
+                        <ui:Icon Grid.Column="2" Data="{StaticResource Ico.ChevronRight}" Width="16" Height="16"
+                                 Foreground="{StaticResource TextTertiaryBrush}" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+            </Button>
+        </DataTemplate>
+
+        <Style x:Key="TabChip" TargetType="ToggleButton" BasedOn="{StaticResource Chip}">
+            <Setter Property="Padding" Value="18,9"/>
+            <Setter Property="Margin" Value="0,0,9,0"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <ui:AmbientBackdrop Tint="{Binding AccentColor}" Intensity="0.45"/>
+        <Grid Margin="38,26,38,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Grid>
+                <StackPanel>
+                    <TextBlock Text="媒体库" Style="{StaticResource T.Page}"/>
+                    <TextBlock x:Name="SubText" Style="{StaticResource T.Sub}" Margin="1,5,0,0"/>
+                </StackPanel>
+                <Button Style="{StaticResource BtnIcon}" Width="38" Height="38" HorizontalAlignment="Right"
+                        VerticalAlignment="Center" ToolTip="重新扫描曲库" Click="OnRescan">
+                    <ui:Icon Data="{StaticResource Ico.Sync}" Width="18" Height="18"/>
+                </Button>
+            </Grid>
+
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,22,0,0">
+                <ToggleButton x:Name="TabSongs" Style="{StaticResource TabChip}" Content="歌曲" IsChecked="True" Click="OnTabSongs"/>
+                <ToggleButton x:Name="TabAlbums" Style="{StaticResource TabChip}" Content="专辑" Click="OnTabAlbums"/>
+                <ToggleButton x:Name="TabArtists" Style="{StaticResource TabChip}" Content="艺人" Click="OnTabArtists"/>
+                <ToggleButton x:Name="TabGenres" Style="{StaticResource TabChip}" Content="风格" Click="OnTabGenres"/>
+                <ToggleButton x:Name="TabFolders" Style="{StaticResource TabChip}" Content="文件夹" Click="OnTabFolders"/>
+                <ToggleButton x:Name="TabPlaylists" Style="{StaticResource TabChip}" Content="歌单" Click="OnTabPlaylists"/>
+            </StackPanel>
+
+            <Grid Grid.Row="2" Margin="0,22,0,14">
+                <StackPanel x:Name="PlayBar" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource BtnPrimary}" Click="OnPlayAll" Padding="18,10">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Icon Data="{StaticResource Ico.Play}" Width="18" Height="18" VerticalAlignment="Center"/>
+                            <TextBlock Text="播放全部" Margin="8,0,0,0" VerticalAlignment="Center" FontWeight="Bold" FontSize="13"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource BtnSecondary}" Margin="10,0,0,0" Click="OnShuffleAll" Padding="18,10">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Icon Data="{StaticResource Ico.Shuffle}" Width="17" Height="17" VerticalAlignment="Center"/>
+                            <TextBlock Text="随机播放" Margin="8,0,0,0" VerticalAlignment="Center" FontWeight="Bold" FontSize="13"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <StackPanel x:Name="OtherBar" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                    <Button x:Name="NewPlaylistBtn" Style="{StaticResource BtnSecondary}" Padding="14,8"
+                            Click="OnNewPlaylist" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Icon Data="{StaticResource Ico.Plus}" Width="16" Height="16" VerticalAlignment="Center"/>
+                            <TextBlock Text="新建歌单" Margin="7,0,0,0" VerticalAlignment="Center" FontWeight="Bold" FontSize="13"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="3">
+                <ListBox x:Name="SongList" Background="Transparent" BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingStackPanel.IsVirtualizing="True"
+                         VirtualizingStackPanel.VirtualizationMode="Recycling"
+                         VirtualizingPanel.ScrollUnit="Pixel"
+                         VirtualizingPanel.CacheLength="1">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <v:SongRow Margin="0,1"/>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="0"/>
+                            <Setter Property="Focusable" Value="False"/>
+                            <Setter Property="IsTabStop" Value="False"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter/>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+                <ScrollViewer x:Name="GridScroller" Visibility="Collapsed"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              PanningMode="VerticalOnly">
+                    <ItemsControl x:Name="List" Margin="0,0,0,10"/>
+                </ScrollViewer>
+                <TextBlock x:Name="EmptyHint" Visibility="Collapsed" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" Style="{StaticResource T.Sub}" Text="这里还没有内容"/>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

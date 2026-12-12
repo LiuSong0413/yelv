@@ -40,6 +40,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -94,7 +95,7 @@ fun LibraryScreen(
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     LaunchedEffect(initialTab) { tab = initialTab }
     val refreshing by mainVm.library.refreshing.collectAsStateWithLifecycle()
-    val tabs = listOf("歌曲", "专辑", "艺人", "文件夹", "歌单")
+    val tabs = listOf("歌曲", "专辑", "艺人", "风格", "文件夹", "歌单")
 
     Column(Modifier.fillMaxSize().background(SpotifyBlack)) {
         Text(
@@ -138,9 +139,10 @@ fun LibraryScreen(
         when (tab) {
             0 -> SongsTab(lib.songs, lib.scanned, playerState, playerVm, refreshing) { mainVm.rescan() }
             1 -> AlbumsGrid(lib.albums, navController)
-            2 -> ArtistsList(lib.artists, lib.songs, navController)
-            3 -> FoldersList(lib.folders, navController)
-            4 -> PlaylistsTab(playlists, favSongs.size, navController, onCreatePlaylist, mainVm)
+            2 -> ArtistsList(mainVm, lib.artists, navController)
+            3 -> GenresList(mainVm.library.genres(), navController)
+            4 -> FoldersList(lib.folders, navController)
+            5 -> PlaylistsTab(playlists, favSongs.size, navController, onCreatePlaylist, mainVm)
         }
     }
 }
@@ -191,7 +193,7 @@ private fun AlbumsGrid(albums: List<Album>, navController: NavHostController) {
         return
     }
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Adaptive(150.dp),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -221,13 +223,19 @@ private fun AlbumsGrid(albums: List<Album>, navController: NavHostController) {
 }
 
 @Composable
-private fun ArtistsList(artists: List<Artist>, songs: List<com.musicapp.data.model.Song>, navController: NavHostController) {
+private fun ArtistsList(mainVm: MainViewModel, artists: List<Artist>, navController: NavHostController) {
     if (artists.isEmpty()) {
         EmptyHint("没有艺人")
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(300.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
         items(artists, key = { it.id }) { artist ->
+            val artistSongs = remember(mainVm, artist.id) { mainVm.library.songsOfArtist(artist.id) }
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { navController.navigate(Routes.artist(artist.id)) }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -235,7 +243,7 @@ private fun ArtistsList(artists: List<Artist>, songs: List<com.musicapp.data.mod
             ) {
                 ArtistAvatar(
                     name = artist.name,
-                    songPaths = songs.filter { it.artist.equals(artist.name, ignoreCase = true) }.map { it.path },
+                    songPaths = artistSongs.map { it.path },
                     modifier = Modifier.size(56.dp),
                     initialSize = 22.sp,
                 )
@@ -254,12 +262,44 @@ private fun ArtistsList(artists: List<Artist>, songs: List<com.musicapp.data.mod
 }
 
 @Composable
+private fun GenresList(genres: List<MusicFolder>, navController: NavHostController) {
+    if (genres.isEmpty()) {
+        EmptyHint("还没有读到风格标签")
+    } else {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(240.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(genres, key = { it.path }) { genre ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { navController.navigate(Routes.genre(genre.name)) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(genre.name, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${genre.songCount} 首", color = TextSecondary, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FoldersList(folders: List<MusicFolder>, navController: NavHostController) {
     if (folders.isEmpty()) {
         EmptyHint("没有文件夹")
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(320.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
         items(folders, key = { it.path }) { folder ->
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { navController.navigate(Routes.folder(folder.path)) }
@@ -299,6 +339,7 @@ private fun PlaylistsTab(
 ) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val disliked by mainVm.playlistRepo.dislikedSongs().collectAsStateWithLifecycle(initialValue = emptyList())
     val m3uLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -361,6 +402,25 @@ private fun PlaylistsTab(
                 Column {
                     Text("我喜欢的音乐", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text("$favCount 首歌曲", color = TextSecondary, fontSize = 13.sp)
+                }
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { navController.navigate(Routes.DISLIKE) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(SpotifyElevated),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.MusicNote, null, tint = TextSecondary)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("不喜欢", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${disliked.size} 首 · 不会自动播放", color = TextSecondary, fontSize = 13.sp)
                 }
             }
         }

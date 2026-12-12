@@ -22,31 +22,39 @@ class LyricsRepository @Inject constructor(
     }
 
     suspend fun load(song: Song): List<LyricLine> = withContext(Dispatchers.IO) {
-        val base = song.path.substringBeforeLast('.')
         val dir = settingsStore.settings.first().sidecarDir
-        val candidates = listOfNotNull(
-            java.io.File("$base.lrc"),
-            if (dir.isNotBlank()) java.io.File(dir, java.io.File(song.path).name.substringBeforeLast('.') + ".lrc") else null,
-        )
-        for (lrc in candidates) {
-            if (lrc.exists() && lrc.canRead()) {
-                runCatching { LrcParser.parse(lrc.readText()) }.getOrNull()
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.let { return@withContext it }
-            }
+        val lines = sidecar(song, dir) ?: embedded(song) ?: remote(song)
+        if (lines.isEmpty()) lines else attachTranslation(lines, song, dir)
+    }
+
+    private fun sidecar(song: Song, dir: String): List<LyricLine>? {
+        val lrc = com.musicapp.util.Sidecar.lrcFile(song.path, dir) ?: return null
+        return runCatching { LrcParser.parse(lrc.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun embedded(song: Song): List<LyricLine> = runCatching {
+        val tag = AudioFileIO.read(File(song.path)).tag ?: return@runCatching emptyList()
+        val text = tag.getFirst(FieldKey.LYRICS)
+        if (text.isNullOrBlank()) emptyList() else LrcParser.parse(text)
+    }.getOrDefault(emptyList())
+
+    private fun remote(song: Song): List<LyricLine> {
+        val body = runCatching { fromLrcLib(song) }.getOrNull() ?: return emptyList()
+        return LrcParser.parse(body)
+    }
+
+    // NetEase cues its translation to the original lines, but the stamps drift a bit.
+    private fun attachTranslation(lines: List<LyricLine>, song: Song, dir: String): List<LyricLine> {
+        val file = com.musicapp.util.Sidecar.translationFile(song.path, dir) ?: return lines
+        val tr = runCatching { LrcParser.parse(file.readText()) }.getOrNull()
+            ?.filter { it.timeMs >= 0 && it.text.isNotBlank() }.orEmpty()
+        if (tr.isEmpty()) return lines
+        return lines.map { line ->
+            if (line.timeMs < 0) line else line.copy(
+                translation = tr.minByOrNull { kotlin.math.abs(it.timeMs - line.timeMs) }
+                    ?.takeIf { kotlin.math.abs(it.timeMs - line.timeMs) <= 900 }?.text.orEmpty(),
+            )
         }
-        val embedded = runCatching {
-            val tag = AudioFileIO.read(File(song.path)).tag ?: return@runCatching emptyList()
-            val text = tag.getFirst(FieldKey.LYRICS)
-            if (text.isNullOrBlank()) emptyList() else LrcParser.parse(text)
-        }.getOrDefault(emptyList())
-        if (embedded.isNotEmpty()) return@withContext embedded
-        val remote = runCatching { fromLrcLib(song) }.getOrNull()
-        if (!remote.isNullOrBlank()) {
-            val parsed = LrcParser.parse(remote)
-            if (parsed.isNotEmpty()) return@withContext parsed
-        }
-        emptyList()
     }
 
     private val misses = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()

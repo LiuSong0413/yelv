@@ -50,14 +50,17 @@ fun MiniPlayer(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(Brush.horizontalGradient(listOf(SpotifyElevated, SpotifyCard)))
-            .clickable(onClick = onClick),
+            .background(Brush.horizontalGradient(listOf(SpotifyElevated, SpotifyCard))),
     ) {
         Column {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Row(
+                    Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 TrackArt(track, Modifier.size(40.dp), RoundedCornerShape(4.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -75,6 +78,7 @@ fun MiniPlayer(onClick: () -> Unit, modifier: Modifier = Modifier) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
                 }
                 IconButton(onClick = { vm.togglePlayPause() }) {
                     Icon(

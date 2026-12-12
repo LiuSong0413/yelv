@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,6 +32,7 @@ data class Settings(
     val scanFolders: Set<String> = emptySet(),
     val userId: String = "",
     val avatarIndex: Int = 0,
+    val auddToken: String = "",
 )
 
 @Singleton
@@ -55,6 +57,13 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
         val SCAN_FOLDERS = stringPreferencesKey("scan_folders")
         val USER_ID = stringPreferencesKey("user_id")
         val AVATAR = intPreferencesKey("avatar_index")
+        val AUDD_TOKEN = stringPreferencesKey("audd_token")
+
+        /** `name=at` lines: when each synced setting was last changed on this device. */
+        val SYNC_SETTING_TIMES = stringPreferencesKey("sync_setting_times")
+
+        /** `at\tquery` lines, parallel to SEARCH_HISTORY, so the shared profile keeps times. */
+        val SEARCH_HISTORY_AT = stringPreferencesKey("search_history_at")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { p ->
@@ -75,6 +84,7 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
             scanFolders = (p[Keys.SCAN_FOLDERS] ?: "").split('\n').filter { it.isNotBlank() }.toSet(),
             userId = p[Keys.USER_ID] ?: "",
             avatarIndex = p[Keys.AVATAR] ?: 0,
+            auddToken = p[Keys.AUDD_TOKEN] ?: "",
         )
     }
 
@@ -98,11 +108,70 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
     }
 
     suspend fun addSearch(query: String) = context.dataStore.edit { p ->
-        val list = (p[Keys.SEARCH_HISTORY] ?: "").split("\n").filter { it.isNotBlank() && it != query }
-        p[Keys.SEARCH_HISTORY] = (listOf(query) + list).take(8).joinToString("\n")
+        val q = query.trim()
+        if (q.isEmpty()) return@edit
+        val now = System.currentTimeMillis()
+        val old = (p[Keys.SEARCH_HISTORY] ?: "").split("\n").filter { it.isNotBlank() && it != q }
+        val times = parseSearchHistoryTimes(p[Keys.SEARCH_HISTORY_AT] ?: "").toMutableMap()
+        times[q] = now
+        val keep = (listOf(q) + old).take(8)
+        p[Keys.SEARCH_HISTORY] = keep.joinToString("\n")
+        p[Keys.SEARCH_HISTORY_AT] = encodeSearchHistoryTimes(times, keep)
     }
 
     suspend fun clearSearchHistory() = context.dataStore.edit { it[Keys.SEARCH_HISTORY] = "" }
+
+    /** Search history with the timestamp of the last use of each query, newest first. */
+    suspend fun searchHistoryEntries(): List<Pair<String, Long>> {
+        val p = context.dataStore.data.first()
+        val times = parseSearchHistoryTimes(p[Keys.SEARCH_HISTORY_AT] ?: "")
+        return (p[Keys.SEARCH_HISTORY] ?: "").split("\n").filter { it.isNotBlank() }
+            .map { it to (times[it] ?: 0L) }
+    }
+
+    /** Applies the merged search history without letting it look like a new local edit. */
+    suspend fun setSearchHistory(entries: List<Pair<String, Long>>) = context.dataStore.edit { p ->
+        val clean = entries
+            .filter { it.first.isNotBlank() }
+            .sortedWith(compareByDescending<Pair<String, Long>> { it.second }.thenBy { it.first })
+            .distinctBy { it.first }
+            .take(8)
+        p[Keys.SEARCH_HISTORY] = clean.joinToString("\n") { it.first }
+        p[Keys.SEARCH_HISTORY_AT] = encodeSearchHistoryTimes(clean.toMap(), clean.map { it.first })
+    }
+
+    /** Timestamps of the settings in [com.musicapp.data.sync.SharedProfile.SYNCED_SETTINGS]. */
+    suspend fun settingTimes(): Map<String, Long> {
+        val raw = context.dataStore.data.first()[Keys.SYNC_SETTING_TIMES] ?: ""
+        val out = LinkedHashMap<String, Long>()
+        for (line in raw.split('\n')) {
+            if (line.isBlank()) continue
+            val name = line.substringBefore('=', "")
+            val at = line.substringAfter('=', "").toLongOrNull() ?: continue
+            if (name.isNotBlank()) out[name] = at
+        }
+        return out
+    }
+
+    suspend fun setSettingTimes(times: Map<String, Long>) = context.dataStore.edit {
+        it[Keys.SYNC_SETTING_TIMES] = times.entries
+            .sortedBy { entry -> entry.key }
+            .joinToString("\n") { entry -> "${entry.key}=${entry.value}" }
+    }
+
+    private fun parseSearchHistoryTimes(raw: String): Map<String, Long> {
+        val out = LinkedHashMap<String, Long>()
+        for (line in raw.split('\n')) {
+            if (line.isBlank()) continue
+            val at = line.substringBefore('\t').toLongOrNull() ?: continue
+            val query = line.substringAfter('\t', "")
+            if (query.isNotBlank()) out[query] = at
+        }
+        return out
+    }
+
+    private fun encodeSearchHistoryTimes(times: Map<String, Long>, keep: List<String>): String =
+        keep.mapNotNull { query -> times[query]?.let { at -> "$at\t$query" } }.joinToString("\n")
 
     val customStreams: Flow<List<Pair<String, String>>> = context.dataStore.data.map { p ->
         (p[Keys.CUSTOM_STREAMS] ?: "").split("\n").filter { it.contains("\t") }
@@ -133,4 +202,6 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
     }
 
     suspend fun setAvatar(index: Int) = context.dataStore.edit { it[Keys.AVATAR] = index }
+
+    suspend fun setAuddToken(token: String) = context.dataStore.edit { it[Keys.AUDD_TOKEN] = token.trim() }
 }

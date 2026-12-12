@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,12 +33,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.musicapp.ui.MainViewModel
 import com.musicapp.ui.Routes
+import com.musicapp.ui.rememberIsLandscape
 import com.musicapp.ui.components.AlbumArt
 import com.musicapp.ui.components.ArtistAvatar
 import com.musicapp.ui.components.PlayAllBar
@@ -56,33 +60,40 @@ fun ArtistDetailScreen(artistId: Long, mainVm: MainViewModel, navController: Nav
     val albums = remember(lib.albums, artist?.name) {
         lib.albums.filter { it.artist.equals(artist?.name, ignoreCase = true) }
     }
+    val landscape = rememberIsLandscape()
 
     LazyColumn(Modifier.fillMaxSize().background(SpotifyBlack)) {
         item {
             Box(Modifier.fillMaxWidth()) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth().padding(top = 56.dp, bottom = 16.dp),
-                ) {
+                val avatar: @Composable (Dp, TextUnit) -> Unit = { side, initial ->
                     ArtistAvatar(
                         name = artist?.name ?: "?",
                         songPaths = songs.map { it.path },
-                        modifier = Modifier.size(160.dp),
-                        initialSize = 64.sp,
+                        modifier = Modifier.size(side),
+                        initialSize = initial,
                     )
-                    Text(
-                        artist?.name ?: "艺人",
-                        color = Color.White,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 16.dp),
-                    )
-                    Text(
-                        "${songs.size} 首歌曲 • ${albums.size} 张专辑",
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                }
+                val meta = "${songs.size} 首歌曲 • ${albums.size} 张专辑"
+                if (landscape) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 64.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        avatar(124.dp, 48.sp)
+                        Column(Modifier.padding(start = 18.dp)) {
+                            Text(artist?.name ?: "艺人", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text(meta, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth().padding(top = 56.dp, bottom = 16.dp),
+                    ) {
+                        avatar(160.dp, 64.sp)
+                        Text(artist?.name ?: "艺人", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+                        Text(meta, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
                 }
                 IconButton(
                     onClick = { navController.popBackStack() },

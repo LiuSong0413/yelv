@@ -81,13 +81,21 @@ fun SearchScreen(mainVm: MainViewModel, navController: NavHostController) {
     }
 
     Column(Modifier.fillMaxSize().background(SpotifyBlack)) {
-        Text(
-            "搜索",
-            color = Color.White,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "搜索",
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { navController.navigate(Routes.RECOGNIZE) }) {
+                Icon(Icons.Rounded.MusicNote, "听歌识曲", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
         TextField(
             value = query,
             onValueChange = { query = it },
@@ -176,7 +184,7 @@ fun SearchScreen(mainVm: MainViewModel, navController: NavHostController) {
                                 icon = Icons.Rounded.Person,
                                 circular = true,
                                 artistName = artist.name,
-                                songPaths = lib.songs.filter { it.artist.equals(artist.name, ignoreCase = true) }.map { it.path },
+                                songPaths = mainVm.library.songsOfArtist(artist.id).map { it.path },
                             ) { navController.navigate(Routes.artist(artist.id)) }
                         }
                     }
@@ -247,7 +255,7 @@ private fun BrowseGrid(navController: NavHostController) {
         Triple("全部歌曲", Icons.Rounded.MusicNote, 0),
         Triple("专辑", Icons.Rounded.Album, 1),
         Triple("艺人", Icons.Rounded.Person, 2),
-        Triple("文件夹", Icons.Rounded.Folder, 3),
+        Triple("文件夹", Icons.Rounded.Folder, 4),
     )
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),

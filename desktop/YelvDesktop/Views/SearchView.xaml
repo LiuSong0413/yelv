@@ -1,0 +1,225 @@
+<UserControl x:Class="YelvDesktop.Views.SearchView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:YelvDesktop"
+             xmlns:v="clr-namespace:YelvDesktop.Views"
+             xmlns:ui="clr-namespace:YelvDesktop.Controls"
+             Background="{StaticResource BgBrush}">
+    <UserControl.Resources>
+        <local:SongArtConverter x:Key="Art"/>
+        <local:ArtistArtConverter x:Key="ArtistArt"/>
+        <local:InitialConverter x:Key="Initial"/>
+
+        <!-- 搜索外框：鼠标悬停淡描边，键盘聚焦时亮品牌绿 -->
+        <Style x:Key="SearchShell" TargetType="Border">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="1"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="#26FFFFFF"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 专辑封面 hover：压暗 + 品牌绿播放圆钮，120ms 淡入 -->
+        <Style x:Key="CoverHover" TargetType="Border">
+            <Setter Property="Background" Value="#73000000"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type Button}}}"
+                             Value="True">
+                    <Setter Property="Opacity" Value="1"/>
+                    <DataTrigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </DataTrigger.EnterActions>
+                    <DataTrigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </DataTrigger.ExitActions>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- 顶部主题色氛围 -->
+        <ui:AmbientBackdrop Tint="{Binding AccentColor}" Intensity="0.7"/>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="32,26,32,32">
+                <!-- 页头 -->
+                <TextBlock Style="{StaticResource T.Page}" Text="搜索"/>
+                <TextBlock Style="{StaticResource T.Sub}" Text="在本地媒体库中查找歌曲、专辑和艺人" Margin="0,6,0,0"/>
+
+                <!-- 搜索框 -->
+                <Border Style="{StaticResource SearchShell}" Width="640" HorizontalAlignment="Left"
+                        Margin="0,22,0,0">
+                    <Grid>
+                        <TextBox x:Name="Query" Style="{StaticResource SearchBox}" Padding="50,0,44,0"
+                                 Tag="搜索歌曲、专辑或艺人" TextChanged="OnQuery" KeyDown="OnKey"/>
+                        <Border Width="50" HorizontalAlignment="Left" IsHitTestVisible="False">
+                            <ui:Icon Data="{StaticResource Ico.Search}" Width="19" Height="19"
+                                     Foreground="{StaticResource TextTertiaryBrush}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Button x:Name="ClearBtn" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Style="{StaticResource BtnIcon}" Width="28" Height="28" Margin="0,0,8,0"
+                                Visibility="Collapsed" ToolTip="清除" Click="OnClear">
+                            <ui:Icon Data="{StaticResource Ico.Close}" Width="14" Height="14"/>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- 空状态 -->
+                <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center" Margin="0,40,0,0"
+                            Visibility="Visible">
+                    <Border Width="96" Height="96" CornerRadius="999" Background="#14FFFFFF"
+                            HorizontalAlignment="Center">
+                        <ui:Icon Data="{StaticResource Ico.Search}" Width="40" Height="40"
+                                 Foreground="{StaticResource TextTertiaryBrush}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock x:Name="EmptyTitle" Style="{StaticResource T.H2}" Text="搜索你的音乐"
+                               HorizontalAlignment="Center" Margin="0,20,0,0"/>
+                    <TextBlock x:Name="EmptySub" Style="{StaticResource T.Sub}"
+                               Text="输入歌名、艺人或专辑，边打边搜" HorizontalAlignment="Center"
+                               Margin="0,8,0,0" TextAlignment="Center" MaxWidth="420"/>
+                </StackPanel>
+
+                <!-- 最近播放（未输入时） -->
+                <StackPanel x:Name="RecentPanel" Margin="0,48,0,0" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource T.H2}" Text="继续听" Margin="0,0,0,8"/>
+                    <ItemsControl x:Name="RecentList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <v:SongRow Margin="0,0,0,2"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!-- 歌曲 -->
+                <StackPanel x:Name="SongsSection" Margin="0,34,0,0" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Style="{StaticResource T.H2}" Text="歌曲"/>
+                        <TextBlock x:Name="SongsCount" Style="{StaticResource T.Caption}" Margin="10,0,0,4"
+                                   VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                    <ItemsControl x:Name="Songs">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <v:SongRow Margin="0,0,0,2"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!-- 专辑 -->
+                <StackPanel x:Name="AlbumsSection" Margin="0,34,0,0" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <TextBlock Style="{StaticResource T.H2}" Text="专辑"/>
+                        <TextBlock x:Name="AlbumsCount" Style="{StaticResource T.Caption}" Margin="10,0,0,4"
+                                   VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                    <ItemsControl x:Name="Albums">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource BtnBare}" Width="168" Margin="0,0,20,20"
+                                        Click="OnAlbum" ToolTip="{Binding Title}">
+                                    <StackPanel>
+                                        <Grid Width="168" Height="168">
+                                            <ui:CoverImage Width="168" Height="168" SourceRadius="8"
+                                                           ui:AsyncArt.Album="{Binding}"/>
+                                            <Border Style="{StaticResource CoverHover}">
+                                                <Border Width="46" Height="46" CornerRadius="999"
+                                                        Background="{DynamicResource AccentBrush}"
+                                                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <ui:Icon Data="{StaticResource Ico.Play.Fill}" Width="20" Height="20"
+                                                             Foreground="Black" Margin="2,0,0,0"
+                                                             HorizontalAlignment="Center"
+                                                             VerticalAlignment="Center"/>
+                                                </Border>
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold"
+                                                   Foreground="{StaticResource TextPrimaryBrush}" Margin="0,10,0,0"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Artist}" Style="{StaticResource T.Sub}"
+                                                   Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!-- 艺人 -->
+                <StackPanel x:Name="ArtistsSection" Margin="0,34,0,0" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <TextBlock Style="{StaticResource T.H2}" Text="艺人"/>
+                        <TextBlock x:Name="ArtistsCount" Style="{StaticResource T.Caption}" Margin="10,0,0,4"
+                                   VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                    <ItemsControl x:Name="Artists">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource BtnRow}" Width="168" Margin="0,0,20,20"
+                                        Click="OnArtist" ToolTip="{Binding Name}">
+                                    <StackPanel Margin="10">
+                                        <Grid Width="124" Height="124" HorizontalAlignment="Center">
+                                            <Ellipse Width="124" Height="124" Fill="#FF262626"/>
+                                            <TextBlock Text="{Binding Name, Converter={StaticResource Initial}}"
+                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                       FontSize="36" FontWeight="Bold"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Ellipse Width="124" Height="124">
+                                                <Ellipse.Fill>
+                                                    <ImageBrush ImageSource="{Binding Converter={StaticResource ArtistArt}}"
+                                                                Stretch="UniformToFill" AlignmentX="Center"
+                                                                AlignmentY="Center"/>
+                                                </Ellipse.Fill>
+                                            </Ellipse>
+                                        </Grid>
+                                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Bold"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                   HorizontalAlignment="Center" MaxWidth="148" Margin="0,12,0,0"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Style="{StaticResource T.Caption}"
+                                                   HorizontalAlignment="Center" Margin="0,3,0,0">
+                                            <Run Text="{Binding SongCount, Mode=OneWay}"/><Run Text=" 首"/>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

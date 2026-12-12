@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.musicapp.ui.MainViewModel
+import com.musicapp.ui.rememberIsLandscape
 import com.musicapp.ui.components.AlbumArt
 import com.musicapp.ui.components.AlbumArtData
 import com.musicapp.ui.components.PlayAllBar
@@ -50,33 +52,48 @@ fun AlbumDetailScreen(albumId: Long, mainVm: MainViewModel, navController: NavHo
     val songs = remember(lib.songs, albumId) { mainVm.library.songsOfAlbum(albumId) }
     val dominant = rememberDominantColor(album?.let { AlbumArtData(it.id, songUri(it.firstSongId)) })
     val headerTop = lerp(dominant, SpotifyBlack, 0.5f)
+    val landscape = rememberIsLandscape()
 
     LazyColumn(Modifier.fillMaxSize().background(SpotifyBlack)) {
         item {
+            val meta = buildString {
+                append(album?.artist ?: "")
+                if ((album?.year ?: 0) > 0) append(" • ${album!!.year}")
+                append(" • ${songs.size} 首歌曲")
+            }
             Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(headerTop, SpotifyBlack)))) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 16.dp),
-                ) {
-                    AlbumArt(albumId, album?.firstSongId, Modifier.size(200.dp))
-                    Text(
-                        album?.title ?: "专辑",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 16.dp),
-                    )
-                    Text(
-                        buildString {
-                            append(album?.artist ?: "")
-                            if ((album?.year ?: 0) > 0) append(" • ${album!!.year}")
-                            append(" • ${songs.size} 首歌曲")
-                        },
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                if (landscape) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 64.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AlbumArt(albumId, album?.firstSongId, Modifier.size(132.dp))
+                        Column(Modifier.padding(start = 18.dp)) {
+                            Text(
+                                album?.title ?: "专辑",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                            Text(meta, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 16.dp),
+                    ) {
+                        AlbumArt(albumId, album?.firstSongId, Modifier.size(200.dp))
+                        Text(
+                            album?.title ?: "专辑",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                        Text(meta, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
                 }
                 IconButton(
                     onClick = { navController.popBackStack() },

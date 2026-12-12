@@ -79,6 +79,8 @@ class PlaybackService : MediaLibraryService() {
     private var listenGen = 0
     private var pendingListenMs = 0L
     private var lastListenMark = 0L
+    private val dislikedIds = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private var skippingDisliked = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var rawPlayer: ExoPlayer? = null
     private var crossfade: CrossfadeController? = null
@@ -145,9 +147,26 @@ class PlaybackService : MediaLibraryService() {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     sleepTimer.onTrackEnded()
                 }
+                val blocked = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
+                if (!skippingDisliked && blocked && mediaItem?.mediaId in dislikedIds) {
+                    skipDisliked(player)
+                    return
+                }
                 onTrackChanged(player, mediaItem?.mediaId, reason)
             }
         })
+        scope.launch {
+            playlistRepo.dislikedIds.collect { ids ->
+                dislikedIds.clear()
+                dislikedIds.addAll(ids)
+                val playing = rawPlayer ?: return@collect
+                val current = playing.currentMediaItem?.mediaId
+                if (current != null && current in dislikedIds && playing.isPlaying) {
+                    skipDisliked(playing)
+                }
+            }
+        }
         listenJob = scope.launch {
             while (isActive) {
                 delay(1000)
@@ -290,6 +309,30 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         return DefaultMediaSourceFactory(DefaultDataSource.Factory(this, resolving))
+    }
+
+    private fun skipDisliked(player: Player) {
+        if (skippingDisliked) return
+        val count = player.mediaItemCount
+        if (count <= 1) {
+            player.pause()
+            return
+        }
+        val start = player.currentMediaItemIndex.coerceAtLeast(0)
+        skippingDisliked = true
+        try {
+            for (step in 1 until count) {
+                val index = (start + step) % count
+                if (player.getMediaItemAt(index).mediaId !in dislikedIds) {
+                    player.seekTo(index, 0)
+                    player.play()
+                    return
+                }
+            }
+            player.pause()
+        } finally {
+            skippingDisliked = false
+        }
     }
 
     private fun onTrackChanged(player: Player, mediaId: String?, reason: Int) {

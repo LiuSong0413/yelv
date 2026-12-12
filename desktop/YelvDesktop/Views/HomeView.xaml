@@ -1,0 +1,302 @@
+<UserControl x:Class="YelvDesktop.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:YelvDesktop"
+             xmlns:ui="clr-namespace:YelvDesktop.Controls">
+    <UserControl.Resources>
+        <local:SongArtConverter x:Key="Art"/>
+        <local:DurationConverter x:Key="Dur"/>
+        <local:ToneBrushConverter x:Key="Tone"/>
+        <local:KindLabelConverter x:Key="Kind"/>
+
+        <Style x:Key="QuickCard" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Bd" Background="{StaticResource CardBrush}" CornerRadius="10"/>
+                            <Border x:Name="Hover" Background="White" Opacity="0" CornerRadius="10"/>
+                            <ContentPresenter/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <EventTrigger RoutedEvent="MouseEnter">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0.07" Duration="0:0:0.12"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                            <EventTrigger RoutedEvent="MouseLeave">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HeadingRow" TargetType="Grid"/>
+
+        <DataTemplate x:Key="RecentCard">
+            <Button Style="{StaticResource BtnBare}" Width="168" Margin="0,0,18,22" Tag="{Binding}" Click="OnCardPlay" ToolTip="{Binding Title}">
+                <StackPanel>
+                    <Grid Width="168" Height="168">
+                        <ui:CoverImage Width="168" Height="168" ui:AsyncArt.Song="{Binding}" SourceRadius="10"/>
+                        <Border x:Name="Shade" CornerRadius="10" Background="#1A000000" Opacity="0"/>
+                        <Border Width="40" Height="40" CornerRadius="20" Background="{DynamicResource AccentBrush}"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Opacity" Value="0"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                            <Setter Property="Opacity" Value="1"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Border.RenderTransform>
+                                <TranslateTransform Y="4"/>
+                            </Border.RenderTransform>
+                            <ui:Icon Data="{StaticResource Ico.Play}" Width="20" Height="20" Foreground="Black"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource T.Body}" FontWeight="Bold" Margin="0,9,0,0"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Artist}" Style="{StaticResource T.Sub}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="SmartCard">
+            <Button Style="{StaticResource BtnBare}" Width="168" Margin="0,0,18,20" Tag="{Binding}" Click="OnSmart">
+                <Grid Width="168" Height="168">
+                    <Border CornerRadius="14" Background="{Binding Tone, Converter={StaticResource Tone}}"/>
+                    <Border CornerRadius="14">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#00000000" Offset="0.25"/>
+                                <GradientStop Color="#B3000000" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <Border x:Name="HoverBorder" CornerRadius="14" Background="White" Opacity="0"/>
+                    <TextBlock Text="{Binding Kind, Converter={StaticResource Kind}}"
+                               Foreground="#CCFFFFFF" FontSize="11" FontWeight="Bold"
+                               HorizontalAlignment="Right" VerticalAlignment="Top" Margin="13"/>
+                    <StackPanel VerticalAlignment="Bottom" Margin="14,0,14,13">
+                        <TextBlock Text="{Binding Title}" Foreground="White" FontSize="17" FontWeight="Bold"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Foreground="#CCFFFFFF" FontSize="12" Margin="0,3,0,0">
+                            <Run Text="{Binding Songs.Count, Mode=OneWay}"/><Run Text=" 首"/>
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PlaylistCard">
+            <Button Style="{StaticResource BtnBare}" Width="300" Margin="0,0,16,12" Tag="{Binding}" Click="OnPlaylist">
+                <Border Background="{StaticResource CardBrush}" CornerRadius="10" Padding="10">
+                    <Grid>
+                        <Border x:Name="Hover" Background="White" Opacity="0" CornerRadius="10"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="52"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="52" Height="52" CornerRadius="8">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#FF2A2A2A" Offset="0"/>
+                                        <GradientStop Color="#FF1A1A1A" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <ui:Icon Data="{StaticResource Ico.Note}" Width="20" Height="20"
+                                         Foreground="{StaticResource TextTertiaryBrush}"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="13,0,10,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource T.Body}" FontWeight="Bold"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Style="{StaticResource T.Caption}" Margin="0,3,0,0">
+                                    <Run Text="{Binding Songs.Count, Mode=OneWay}"/><Run Text=" 首歌曲"/>
+                                </TextBlock>
+                            </StackPanel>
+                            <ui:Icon Grid.Column="2" Data="{StaticResource Ico.ChevronRight}" Width="16" Height="16"
+                                     Foreground="{StaticResource TextTertiaryBrush}" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <ui:AmbientBackdrop Tint="{Binding AccentColor}" Intensity="1.0"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="38,26,38,44">
+                <!-- 问候 -->
+                <Grid>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Greeting}" Style="{StaticResource T.Display}"/>
+                        <TextBlock Style="{StaticResource T.Sub}" Margin="1,4,0,0" FontSize="13.5"
+                                   Text="从你的曲库里找点声音，今天想听点什么？"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Style="{StaticResource BtnIcon}" Width="38" Height="38" ToolTip="重新扫描曲库" Click="OnRescan">
+                            <ui:Icon Data="{StaticResource Ico.Sync}" Width="18" Height="18"/>
+                        </Button>
+                        <Button Style="{StaticResource BtnSecondary}" Margin="8,0,0,0" Click="OnProfile" Padding="16,8">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:Icon Data="{StaticResource Ico.History}" Width="16" Height="16" VerticalAlignment="Center"/>
+                                <TextBlock Text="听歌记录" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="13"
+                                           FontWeight="Bold"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- 快捷入口 -->
+                <UniformGrid Columns="4" Margin="0,26,0,0">
+                    <Button Style="{StaticResource QuickCard}" Margin="0,0,14,0" Click="OnFavorites">
+                        <Grid Height="72">
+                            <Border Width="72" Height="72" CornerRadius="10,0,0,10" HorizontalAlignment="Left">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#FF450AF5" Offset="0"/>
+                                        <GradientStop Color="#FF8E8EE5" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <ui:Icon Data="{StaticResource Ico.Heart.Fill}" Width="28" Height="28" Foreground="White"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Margin="86,0,14,0" VerticalAlignment="Center">
+                                <TextBlock Text="我喜欢的音乐" Style="{StaticResource T.H3}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Style="{StaticResource T.Caption}" Margin="0,4,0,0">
+                                    <Run Text="{Binding FavoriteSongs.Count, Mode=OneWay}"/><Run Text=" 首"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                    <Button Style="{StaticResource QuickCard}" Margin="0,0,14,0" Click="OnAllSongs">
+                        <Grid Height="72">
+                            <Border Width="72" Height="72" CornerRadius="10,0,0,10" HorizontalAlignment="Left"
+                                    Background="{DynamicResource AccentBrush}">
+                                <ui:Icon Data="{StaticResource Ico.Note}" Width="28" Height="28" Foreground="Black"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Margin="86,0,14,0" VerticalAlignment="Center">
+                                <TextBlock Text="全部歌曲" Style="{StaticResource T.H3}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Style="{StaticResource T.Caption}" Margin="0,4,0,0">
+                                    <Run Text="{Binding Lib.Songs.Count, Mode=OneWay}"/><Run Text=" 首"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                    <Button Style="{StaticResource QuickCard}" Margin="0,0,14,0" Click="OnProfile">
+                        <Grid Height="72">
+                            <Border Width="72" Height="72" CornerRadius="10,0,0,10" HorizontalAlignment="Left"
+                                    Background="#FF0F8FA8">
+                                <ui:Icon Data="{StaticResource Ico.History}" Width="28" Height="28" Foreground="White"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Margin="86,0,14,0" VerticalAlignment="Center">
+                                <TextBlock Text="听歌记录" Style="{StaticResource T.H3}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Style="{StaticResource T.Caption}" Margin="0,4,0,0">
+                                    <Run Text="{Binding SummaryPlays, Mode=OneWay}"/><Run Text=" 次播放"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                    <Button Style="{StaticResource QuickCard}" Click="OnShuffleAll">
+                        <Grid Height="72">
+                            <Border Width="72" Height="72" CornerRadius="10,0,0,10" HorizontalAlignment="Left"
+                                    Background="#FF3A2A5A">
+                                <ui:Icon Data="{StaticResource Ico.Shuffle}" Width="26" Height="26" Foreground="White"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Margin="86,0,14,0" VerticalAlignment="Center">
+                                <TextBlock Text="随便听听" Style="{StaticResource T.H3}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="随机播放全部" Style="{StaticResource T.Caption}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                </UniformGrid>
+
+                <!-- 最近播放 -->
+                <Grid Margin="0,34,0,12">
+                    <TextBlock Text="最近播放" Style="{StaticResource T.H2}"/>
+                    <Button Style="{StaticResource BtnRow}" HorizontalAlignment="Right" Padding="10,4" Click="OnProfile">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="查看全部" Style="{StaticResource T.Caption}" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <ui:Icon Data="{StaticResource Ico.ChevronRight}" Width="15" Height="15" Margin="3,0,0,0"
+                                     Foreground="{StaticResource TextTertiaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding RecentSongs}" ItemTemplate="{StaticResource RecentCard}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <TextBlock Text="还没有播放记录" Style="{StaticResource T.Sub}"
+                           Visibility="{Binding RecentSongs.Count, Converter={x:Static local:TruthyVisibilityConverter.Instance}, ConverterParameter=inverse}"/>
+
+                <!-- 自动歌单 -->
+                <Grid Margin="0,18,0,12">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="自动歌单" Style="{StaticResource T.H2}" VerticalAlignment="Center"/>
+                        <TextBlock Text="随曲库自动更新" Style="{StaticResource T.Caption}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <ToggleButton x:Name="FilterAll" Style="{StaticResource Chip}" Content="全部" IsChecked="True" Click="OnFilterAll"
+                                      Padding="14,7" FontSize="12" Margin="0,0,7,0"/>
+                        <ToggleButton x:Name="FilterMood" Style="{StaticResource Chip}" Content="情绪" Click="OnFilterMood"
+                                      Padding="14,7" FontSize="12" Margin="0,0,7,0"/>
+                        <ToggleButton x:Name="FilterArtist" Style="{StaticResource Chip}" Content="歌手" Click="OnFilterArtist"
+                                      Padding="14,7" FontSize="12" Margin="0,0,7,0"/>
+                        <ToggleButton x:Name="FilterGenre" Style="{StaticResource Chip}" Content="流派" Click="OnFilterGenre"
+                                      Padding="14,7" FontSize="12" Margin="0,0,7,0"/>
+                        <ToggleButton x:Name="FilterEra" Style="{StaticResource Chip}" Content="年代" Click="OnFilterEra"
+                                      Padding="14,7" FontSize="12"/>
+                    </StackPanel>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding SmartShown}" ItemTemplate="{StaticResource SmartCard}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <!-- 你的歌单 -->
+                <Grid Margin="0,18,0,12">
+                    <TextBlock Text="你的歌单" Style="{StaticResource T.H2}"/>
+                    <Button Style="{StaticResource BtnRow}" HorizontalAlignment="Right" Padding="10,4" Click="OnNewPlaylist">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Icon Data="{StaticResource Ico.Plus}" Width="15" Height="15" VerticalAlignment="Center"/>
+                            <TextBlock Text="新建歌单" Style="{StaticResource T.Caption}" FontWeight="Bold" Margin="5,0,0,0"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Playlists}" ItemTemplate="{StaticResource PlaylistCard}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <TextBlock Text="把喜欢的歌收进歌单，它们会出现在这里" Style="{StaticResource T.Sub}"
+                           Visibility="{Binding Playlists.Count, Converter={x:Static local:TruthyVisibilityConverter.Instance}, ConverterParameter=inverse}"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

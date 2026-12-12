@@ -142,7 +142,10 @@ class DiscoverViewModel @Inject constructor(
             .setTitle(t.name)
             .setDescription(t.artist)
             .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_MUSIC, "ccMixter/${t.id}.mp3")
+            .setDestinationInExternalPublicDir(
+                android.os.Environment.DIRECTORY_MUSIC,
+                com.musicapp.util.LibraryPaths.musicSubPath("${t.name}-${t.id}.mp3"),
+            )
         dm.enqueue(req)
         android.widget.Toast.makeText(context, "已开始下载（CC 授权）：${t.name}", android.widget.Toast.LENGTH_SHORT).show()
     }
@@ -188,7 +191,10 @@ class DiscoverViewModel @Inject constructor(
             .setTitle(t.name)
             .setDescription(t.artist)
             .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_MUSIC, "Jamendo/${t.id}.mp3")
+            .setDestinationInExternalPublicDir(
+                android.os.Environment.DIRECTORY_MUSIC,
+                com.musicapp.util.LibraryPaths.musicSubPath("${t.name}-${t.id}.mp3"),
+            )
         dm.enqueue(req)
         android.widget.Toast.makeText(context, "已开始下载（CC 授权）：${t.name}", android.widget.Toast.LENGTH_SHORT).show()
     }

@@ -56,3 +56,10 @@ data class MusicFolder(
 )
 
 fun artistRouteId(name: String): Long = name.trim().lowercase().hashCode().toLong()
+
+fun artistNames(raw: String): List<String> {
+    val parts = raw.split(Regex("\\s*[/／]\\s*")).map { it.trim() }.filter { it.isNotEmpty() }
+    return parts.ifEmpty { listOf(if (raw.isBlank()) "未知艺人" else raw.trim()) }
+}
+
+fun genreName(raw: String): String = raw.trim().ifBlank { "未分类" }
