@@ -28,6 +28,7 @@ public partial class PlayerBar : UserControl
         Progress.AddHandler(MouseLeftButtonUpEvent, new RoutedEventHandler(OnSeekEnd), true);
         Progress.PreviewMouseLeftButtonDown += (_, _) => _dragging = true;
         Progress.ValueChanged += OnSeek;
+        BarRoot.PreviewMouseLeftButtonDown += (s, e) => { if (e.ClickCount == 2) OnBarDoubleClick(s, e); };
         CoverHost.MouseEnter += (_, _) => CoverHover.Visibility = Visibility.Visible;
         CoverHost.MouseLeave += (_, _) => CoverHover.Visibility = Visibility.Collapsed;
     }
@@ -75,4 +76,20 @@ public partial class PlayerBar : UserControl
     }
 
     void OnOpenPlayer(object sender, RoutedEventArgs e) => Vm?.OpenPlayerCommand.Execute(null);
+
+    /// 双击播放条空白处开关播放页；点在按钮/滑条上时不触发。
+    void OnBarDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        var src = e.OriginalSource as DependencyObject;
+        while (src != null && src != BarRoot)
+        {
+            if (src is System.Windows.Controls.Primitives.ButtonBase or System.Windows.Controls.Slider or System.Windows.Controls.TextBox)
+                return;
+            src = System.Windows.Media.VisualTreeHelper.GetParent(src);
+        }
+        var vm = Vm;
+        if (vm == null) return;
+        if (vm.PlayerOpen) vm.ClosePlayerCommand.Execute(null);
+        else vm.OpenPlayerCommand.Execute(null);
+    }
 }

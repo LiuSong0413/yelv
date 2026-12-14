@@ -141,10 +141,13 @@ public sealed class LyricsControl : FrameworkElement
 
     double LineHeight(int i, int active)
     {
+        // Measured, not estimated: wrapped lines are taller than one line box and
+        // estimating here is what made neighbouring lines overlap.
         var size = SizeFor(i, active);
-        var lines = Lines!;
-        var h = size * 1.35 + (i == active ? 26 : 14);
-        if (lines[i].Translation.Length > 0) h += size * 0.66 * 1.2 + 4;
+        var line = Lines![i];
+        var h = TextOf(line.Text, size, i == active).Height + (i == active ? 26 : 14);
+        if (line.Translation.Length > 0)
+            h += TextOf(line.Translation, size * 0.66, i == active).Height + 3 + (i == active ? 9 : 0);
         return h;
     }
 
@@ -245,7 +248,7 @@ public sealed class LyricsControl : FrameworkElement
                 }
                 if (isActive)
                 {
-                    var barY = ty + (line.Translation.Length > 0 ? size * 0.66 * 1.2 + 4 : 0) + 6;
+                    var barY = ty + (line.Translation.Length > 0 ? TextOf(line.Translation, size * 0.66, true).Height + 3 : 0) + 6;
                     dc.DrawRoundedRectangle(Accent, null, new Rect(w / 2 - 11, barY, 22, 3), 1.5, 1.5);
                 }
             }
