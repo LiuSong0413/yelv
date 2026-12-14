@@ -20,6 +20,7 @@ public partial class LibraryView : UserControl
         {
             if (Vm == null) return;
             SelectTab(Vm.LibraryTab, rebuild: false);
+            SyncModes();
             if (_builtSignature == null)
                 Dispatcher.BeginInvoke(new Action(() => Rebuild()), DispatcherPriority.Background);
         };
@@ -40,6 +41,8 @@ public partial class LibraryView : UserControl
         if (vm == null) return;
         vm.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName is "" or nameof(MainVm.Shuffle))
+                Dispatcher.BeginInvoke(SyncModes);
             if (e.PropertyName is "" or nameof(MainVm.Playlists) or nameof(MainVm.FavoriteSongs) or nameof(MainVm.DislikedSongs))
                 Dispatcher.BeginInvoke(() =>
                 {
@@ -48,6 +51,7 @@ public partial class LibraryView : UserControl
                     Rebuild();
                 });
         };
+        SyncModes();
         SelectTab(vm.LibraryTab, rebuild: false);
         if (IsVisible)
             Dispatcher.BeginInvoke(new Action(() => Rebuild()), DispatcherPriority.Background);
@@ -179,8 +183,14 @@ public partial class LibraryView : UserControl
         return _tab + "|" + data;
     }
 
-    void OnPlayAll(object sender, RoutedEventArgs e) => Vm?.PlaySongs(Vm.Lib.Songs);
+    void OnPlayAll(object sender, RoutedEventArgs e) => Vm?.PlaySongs(Vm.Lib.Songs, sequential: true);
     void OnShuffleAll(object sender, RoutedEventArgs e) => Vm?.PlayShuffled(Vm.Lib.Songs);
+
+    void SyncModes()
+    {
+        if (!IsLoaded || Vm == null) return;
+        OrderModeButtons.Sync(PlayAllButton, ShuffleAllButton, Vm.Shuffle);
+    }
     void OnRescan(object sender, RoutedEventArgs e) => Vm?.Refresh();
 
     void OnAlbum(object sender, RoutedEventArgs e)
@@ -217,5 +227,17 @@ public partial class LibraryView : UserControl
         if (name == null) return;
         Vm?.CreatePlaylistCommand.Execute(name);
         Rebuild();
+    }
+}
+
+/// <summary>顺序播放与随机播放互斥：同一时间只有一个是实心选中态。</summary>
+static class OrderModeButtons
+{
+    public static void Sync(Button order, Button shuffle, bool shuffled)
+    {
+        var primary = (Style)order.FindResource("BtnPrimary");
+        var secondary = (Style)order.FindResource("BtnSecondary");
+        order.Style = shuffled ? secondary : primary;
+        shuffle.Style = shuffled ? primary : secondary;
     }
 }

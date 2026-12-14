@@ -4,6 +4,7 @@
 
 用法：
     python merge-user-profile.py <电脑 profile> <手机 profile> [--out <输出文件>]
+                                   [--prune-missing <MusicFile 根目录>]
 
 规则（与 desktop/YelvDesktop/StateStore.cs 保持一致）：
 - favorites / dislikes：按 key 取 at 更大的 `on` 状态；同毫秒时取消（on=false）优先。
@@ -16,6 +17,11 @@
 - searchHistory 与其它未知顶层字段：searchHistory 按 v 合并取 at 大的；其余未知字段
   第一个输入里有就保留第一个输入的值。
 - 顶层 updatedAt 取两个输入的最大值。
+- 给了 --prune-missing 时，合并完成后再删掉 favorites / dislikes / recent / history 与
+  playlists[].songs 中 key 指向的本地文件已经不存在的条目（key 是 MusicFile 下的相对路径）。
+  URL、绝对路径或其它非本地路径形式的 key 原样保留；不传该参数时行为完全不变。
+  顶层 updatedAt 仍取两个输入的最大值，不额外抬高：内容变化由 --out 的字节比较和
+  sync-music.ps1 的 Files-Equal 判断触发写回/推送，不会让两端来回改写。
 
 输出：
 - 如果合并结果在语义上等于第一个输入（电脑已经是超集），原样输出第一个输入的内容，
@@ -23,7 +29,8 @@
 - 否则输出规范化的合并结果（UTF-8 无 BOM，2 空格缩进）。
 - 给了 --out 时原子写入（临时文件 + os.replace），内容没变化不写。
 
-退出码：0 成功；2 输入 JSON 无法解析；3 两个输入都不存在。
+退出码：0 成功；1 参数错误；2 输入 JSON 无法解析；3 两个输入都不存在；
+        4 --prune-missing 指定的 MusicFile 根目录不存在或不是目录。
 """
 
 import json
@@ -269,6 +276,65 @@ def merge(a, b):
     return merged
 
 
+def _local_path_for_key(root, key):
+    """key 是 MusicFile 下的本地相对路径时返回绝对路径，否则返回 None（保留该 key）。
+
+    共享 profile 里的 key 约定是相对 MusicFile、用 / 分隔的路径（见 docs/sync.md）。
+    URL、带 scheme 的 key（如 radio:xxx）、绝对路径、盘符路径、含 . / .. 或空段的
+    key 都不算本地路径，原样保留，避免误删或把 key 当路径解析到 MusicFile 之外。
+    """
+    if not isinstance(key, str):
+        return None
+    value = key.strip()
+    if not value:
+        return None
+    if ":" in value or value.startswith(("/", "\\")):
+        return None
+    parts = value.replace("\\", "/").split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return None
+    candidate = os.path.normpath(os.path.join(root, *parts))
+    try:
+        if os.path.commonpath([root, candidate]) != root:
+            return None
+    except ValueError:
+        return None
+    return candidate
+
+
+def _key_is_missing(root, entry):
+    if not isinstance(entry, dict):
+        return False
+    key = entry.get("key")
+    if not isinstance(key, str) or not key.strip():
+        return False
+    path = _local_path_for_key(root, key)
+    if path is None:
+        return False
+    return not os.path.isfile(path)
+
+
+def prune_missing(merged, root):
+    """删除 key 指向的本地文件已不存在的条目；保持原有数组顺序与其余语义不变。"""
+    root = os.path.normpath(os.path.abspath(root))
+    for name in ("favorites", "dislikes", "recent", "history"):
+        entries = merged.get(name)
+        if isinstance(entries, list):
+            merged[name] = [entry for entry in entries if not _key_is_missing(root, entry)]
+    playlists = merged.get("playlists")
+    if isinstance(playlists, list):
+        pruned = []
+        for playlist in playlists:
+            if isinstance(playlist, dict) and isinstance(playlist.get("songs"), list):
+                songs = [song for song in playlist["songs"] if not _key_is_missing(root, song)]
+                if len(songs) != len(playlist["songs"]):
+                    playlist = dict(playlist)
+                    playlist["songs"] = songs
+            pruned.append(playlist)
+        merged["playlists"] = pruned
+    return merged
+
+
 def semantic_text(data):
     """规范化的语义表示，用来判断两个 profile 内容是否等价。"""
     return json.dumps(merge(data, {}), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -297,16 +363,28 @@ def write_atomic(path, data):
 def main(argv):
     if len(argv) < 3:
         sys.stderr.write(
-            "用法: python merge-user-profile.py <电脑 profile> <手机 profile> [--out <文件>]\n"
+            "用法: python merge-user-profile.py <电脑 profile> <手机 profile> [--out <文件>] "
+            "[--prune-missing <MusicFile根目录>]\n"
         )
         return 1
     path_a, path_b = argv[1], argv[2]
     out_path = None
-    if len(argv) >= 5 and argv[3] == "--out":
-        out_path = argv[4]
-    elif len(argv) > 3:
-        sys.stderr.write("无法识别的参数：%s\n" % " ".join(argv[3:]))
-        return 1
+    prune_root = None
+    index = 3
+    while index < len(argv):
+        option = argv[index]
+        if option == "--out" and index + 1 < len(argv):
+            out_path = argv[index + 1]
+        elif option == "--prune-missing" and index + 1 < len(argv):
+            prune_root = argv[index + 1]
+        else:
+            sys.stderr.write("无法识别的参数：%s\n" % " ".join(argv[index:]))
+            return 1
+        index += 2
+
+    if prune_root is not None and not os.path.isdir(prune_root):
+        sys.stderr.write("--prune-missing 指定的 MusicFile 根目录不存在或不是目录：%s\n" % prune_root)
+        return 4
 
     try:
         data_a, raw_a = read_profile(path_a)
@@ -320,6 +398,8 @@ def main(argv):
         return 3
 
     merged = merge(data_a, data_b)
+    if prune_root is not None:
+        prune_missing(merged, prune_root)
     merged_semantic = semantic_text(merged)
 
     if data_a is not None and semantic_text(data_a) == merged_semantic:

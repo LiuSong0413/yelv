@@ -9,6 +9,9 @@ public partial class PlayerBar : UserControl
 {
     readonly DispatcherTimer _timer;
     bool _dragging;
+    double _holdMs = double.NaN;
+    DateTime _holdUntil;
+    DateTime _lastSeek;
 
     public PlayerBar()
     {
@@ -25,9 +28,18 @@ public partial class PlayerBar : UserControl
                 UpdateCoverState();
             }
         };
-        Progress.AddHandler(MouseLeftButtonUpEvent, new RoutedEventHandler(OnSeekEnd), true);
-        Progress.PreviewMouseLeftButtonDown += (_, _) => _dragging = true;
-        Progress.ValueChanged += OnSeek;
+        Progress.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(OnProgressDown), true);
+        Progress.AddHandler(PreviewMouseMoveEvent, new MouseEventHandler(OnProgressMove), true);
+        Progress.AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler(OnProgressUp), true);
+        Progress.LostMouseCapture += (_, _) =>
+        {
+            if (_dragging && Mouse.LeftButton == MouseButtonState.Pressed)
+            {
+                Progress.CaptureMouse();
+                return;
+            }
+            _dragging = false;
+        };
         BarRoot.PreviewMouseLeftButtonDown += (s, e) => { if (e.ClickCount == 2) OnBarDoubleClick(s, e); };
         CoverHost.MouseEnter += (_, _) => CoverHover.Visibility = Visibility.Visible;
         CoverHost.MouseLeave += (_, _) => CoverHover.Visibility = Visibility.Collapsed;
@@ -52,27 +64,65 @@ public partial class PlayerBar : UserControl
     {
         var vm = Vm;
         if (vm == null) return;
-        if (!_dragging)
+        var holding = _dragging || (!double.IsNaN(_holdMs) && DateTime.UtcNow <= _holdUntil
+            && Math.Abs(vm.PositionMs - _holdMs) >= 800);
+        if (!holding)
         {
+            _holdMs = double.NaN;
             Progress.Maximum = Math.Max(1, vm.DurationMs);
             Progress.Value = vm.PositionMs;
         }
         var has = vm.Current != null;
-        PosText.Text = has ? Format.Duration((long)vm.PositionMs) : "0:00";
+        var shown = holding ? Progress.Value : vm.PositionMs;
+        PosText.Text = has ? Format.Duration((long)shown) : "0:00";
         DurText.Text = !has ? "0:00"
             : vm.DurationMs > 0 ? Format.Duration((long)vm.DurationMs)
             : "直播";
     }
 
-    void OnSeek(object sender, RoutedPropertyChangedEventArgs<double> e)
+    void OnProgressDown(object sender, MouseButtonEventArgs e)
     {
-        if (_dragging) Vm?.SeekCommand.Execute(e.NewValue);
+        if (Vm is not { DurationMs: > 0 }) return;
+        _dragging = true;
+        Progress.CaptureMouse();
+        ApplySeek(e.GetPosition(Progress).X, force: true);
+        // 吃掉点击，避免轨道的 RepeatButton 按步进把进度推走。
+        e.Handled = true;
     }
 
-    void OnSeekEnd(object sender, RoutedEventArgs e)
+    void OnProgressMove(object sender, MouseEventArgs e)
+    {
+        if (!_dragging || e.LeftButton != MouseButtonState.Pressed) return;
+        ApplySeek(e.GetPosition(Progress).X, force: false);
+    }
+
+    void OnProgressUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_dragging) return;
+        ApplySeek(e.GetPosition(Progress).X, force: true);
+        EndDrag();
+    }
+
+    void EndDrag()
     {
         _dragging = false;
-        Vm?.SeekCommand.Execute(Progress.Value);
+        if (Progress.IsMouseCaptured) Progress.ReleaseMouseCapture();
+    }
+
+    void ApplySeek(double x, bool force)
+    {
+        var vm = Vm;
+        if (vm == null || vm.DurationMs <= 0) return;
+        var ms = Math.Clamp(x / Math.Max(1, Progress.ActualWidth), 0, 1) * vm.DurationMs;
+        _holdMs = ms;
+        _holdUntil = DateTime.UtcNow.AddMilliseconds(700);
+        Progress.Maximum = Math.Max(1, vm.DurationMs);
+        Progress.Value = ms;
+        PosText.Text = Format.Duration((long)ms);
+        var now = DateTime.UtcNow;
+        if (!force && (now - _lastSeek).TotalMilliseconds < 40) return;
+        _lastSeek = now;
+        vm.SeekCommand.Execute(ms);
     }
 
     void OnOpenPlayer(object sender, RoutedEventArgs e) => Vm?.OpenPlayerCommand.Execute(null);

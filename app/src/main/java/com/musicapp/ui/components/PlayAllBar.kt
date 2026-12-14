@@ -18,11 +18,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musicapp.ui.player.LocalPlayerViewModel
-import com.musicapp.ui.theme.SpotifyGreen
 import com.musicapp.ui.theme.TextSecondary
 
 @Composable
@@ -43,21 +43,46 @@ fun PlayAllBar(
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onShuffle) {
-            Icon(
-                Icons.Rounded.Shuffle,
-                contentDescription = "随机播放",
-                tint = if (playerState.shuffle) MaterialTheme.colorScheme.primary else TextSecondary,
-            )
-        }
-        SmallFloatingActionButton(
+        ModeButton(
+            selected = playerState.shuffle,
+            onClick = onShuffle,
+            icon = Icons.Rounded.Shuffle,
+            description = "随机播放",
+        )
+        ModeButton(
+            selected = !playerState.shuffle,
             onClick = onPlayAll,
+            icon = Icons.Rounded.PlayArrow,
+            description = "顺序播放",
+        )
+    }
+}
+
+@Composable
+private fun ModeButton(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: ImageVector,
+    description: String,
+) {
+    if (selected) {
+        SmallFloatingActionButton(
+            onClick = onClick,
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = Color.Black,
             elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
             modifier = Modifier.size(48.dp),
         ) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = "播放全部", modifier = Modifier.size(28.dp))
+            Icon(icon, contentDescription = description, modifier = Modifier.size(26.dp))
+        }
+    } else {
+        IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+            Icon(
+                icon,
+                contentDescription = description,
+                tint = TextSecondary,
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 }

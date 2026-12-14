@@ -256,20 +256,35 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun playSongs(songs: List<Song>, startIndex: Int = 0, includeDisliked: Boolean = false) {
+    fun playSongs(
+        songs: List<Song>,
+        startIndex: Int = 0,
+        includeDisliked: Boolean = false,
+        sequential: Boolean = false,
+    ) {
         val c = controller ?: return
         if (songs.isEmpty()) return
         viewModelScope.launch {
             val blocked = if (includeDisliked) emptySet() else playlistRepo.dislikedIds.first()
-            playSongsNow(c, songs, startIndex, blocked)
+            playSongsNow(c, songs, startIndex, blocked, if (sequential) false else null)
         }
     }
 
-    private fun playSongsNow(c: MediaController, songs: List<Song>, startIndex: Int, blocked: Set<String>) {
+    private fun playSongsNow(
+        c: MediaController,
+        songs: List<Song>,
+        startIndex: Int,
+        blocked: Set<String>,
+        shuffle: Boolean?,
+    ) {
         val kept = songs.filterIndexed { index, song -> index == startIndex || song.mediaId !in blocked }
         if (kept.isEmpty()) return
         val startId = songs.getOrNull(startIndex)?.mediaId
         val newIndex = kept.indexOfFirst { it.mediaId == startId }.coerceAtLeast(0)
+        if (shuffle != null) {
+            c.shuffleModeEnabled = shuffle
+            if (shuffle) c.repeatMode = Player.REPEAT_MODE_OFF
+        }
         queueDirty = true
         c.setMediaItems(kept.map { it.toMediaItem() }, newIndex, 0)
         c.prepare()
@@ -279,13 +294,19 @@ class PlayerViewModel @Inject constructor(
     fun playSongsShuffled(songs: List<Song>) {
         val c = controller ?: return
         if (songs.isEmpty()) return
-        c.shuffleModeEnabled = true
-        playSongs(songs, songs.indices.random())
+        viewModelScope.launch {
+            val blocked = playlistRepo.dislikedIds.first()
+            playSongsNow(c, songs, songs.indices.random(), blocked, shuffle = true)
+        }
     }
 
-    fun playMediaItems(items: List<MediaItem>, startIndex: Int = 0) {
+    fun playMediaItems(items: List<MediaItem>, startIndex: Int = 0, shuffle: Boolean? = null) {
         val c = controller ?: return
         if (items.isEmpty()) return
+        if (shuffle != null) {
+            c.shuffleModeEnabled = shuffle
+            if (shuffle) c.repeatMode = Player.REPEAT_MODE_OFF
+        }
         queueDirty = true
         c.setMediaItems(items, startIndex, 0)
         c.prepare()
@@ -311,11 +332,19 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun seekTo(ms: Long) {
-        controller?.seekTo(ms)
+        val c = controller ?: return
+        val target = ms.coerceAtLeast(0)
+        val index = c.currentMediaItemIndex
+        if (index >= 0) c.seekTo(index, target) else c.seekTo(target)
+        _state.update { it.copy(positionMs = target) }
     }
 
     fun toggleShuffle() {
-        controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+        controller?.let {
+            val on = !it.shuffleModeEnabled
+            it.shuffleModeEnabled = on
+            if (on) it.repeatMode = Player.REPEAT_MODE_OFF
+        }
     }
 
     fun cycleRepeat() {
@@ -325,6 +354,7 @@ class PlayerViewModel @Inject constructor(
                 Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
                 else -> Player.REPEAT_MODE_OFF
             }
+            if (it.repeatMode != Player.REPEAT_MODE_OFF) it.shuffleModeEnabled = false
         }
     }
 

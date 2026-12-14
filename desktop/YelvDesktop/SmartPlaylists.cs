@@ -56,14 +56,14 @@ public static class SmartPlaylists
             });
         }
 
-        foreach (var g in pool.Where(s => s.Genre.Length > 0).GroupBy(s => Names.GenreName(s.Genre))
+        foreach (var g in pool.Where(s => s.Genre.Length > 0).GroupBy(s => Names.GenreKey(s.Genre))
                      .Where(g => g.Count() >= MinGroup)
                      .OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Take(6))
         {
             outList.Add(new SmartPlaylist
             {
-                Key = "genre:" + g.Key,
-                Title = g.Key,
+                Key = "genre:" + g.GroupBy(s => Names.GenreName(s.Genre)).OrderByDescending(x => x.Count()).First().Key,
+                Title = g.GroupBy(s => Names.GenreName(s.Genre)).OrderByDescending(x => x.Count()).First().Key,
                 Subtitle = g.Count() + " 首 · 同一种声音",
                 Kind = SmartKind.Genre,
                 Tone = 7,
@@ -91,8 +91,14 @@ public static class SmartPlaylists
 
     static bool Matches(Song s, Mood mood)
     {
-        if (mood.Key == "retro" && s.Year is > 1900 and < 2000) return true;
         var text = (s.Genre + " " + s.Album + " " + s.Title + " " + s.Intro).ToLowerInvariant();
-        return mood.Words.Any(w => text.Contains(w));
+        return mood.Words.Any(w => WordHit(text, w));
+    }
+
+    static bool WordHit(string text, string word)
+    {
+        if (word.Any(c => c > 127)) return text.Contains(word);
+        return System.Text.RegularExpressions.Regex.IsMatch(
+            text, @"(?<![a-z0-9])" + System.Text.RegularExpressions.Regex.Escape(word) + @"(?![a-z0-9])");
     }
 }

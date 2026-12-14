@@ -176,8 +176,8 @@ data class SharedProfile(
                     a.at > b.at -> a
                     b.at > a.at -> b
                     a.value == b.value -> a
-                    // Same millisecond on both ends: pick deterministically so both ends agree.
-                    else -> if (valueSignature(a.value) >= valueSignature(b.value)) a else b
+                    // 同毫秒：和电脑端、合并脚本一样，取 JSON 文本较小的一份，避免两端来回改。
+                    else -> if (jsonText(a.value) <= jsonText(b.value)) a else b
                 }
                 if (pick != null) settings[name] = pick
             }
@@ -234,7 +234,6 @@ data class SharedProfile(
                     e.updatedAt > old.updatedAt -> e
                     e.updatedAt < old.updatedAt -> old
                     e.deleted != old.deleted -> if (e.deleted) e else old
-                    playlistSignature(e) >= playlistSignature(old) -> e
                     else -> old
                 }
             }
@@ -262,14 +261,11 @@ data class SharedProfile(
             val map = LinkedHashMap<String, HistoryEntry>()
             for (e in a + b) {
                 val old = map[e.id]
-                map[e.id] = when {
-                    old == null -> e
-                    e.at > old.at -> e
-                    e.at < old.at -> old
-                    e.listenMs > old.listenMs -> e
-                    e.listenMs < old.listenMs -> old
-                    else -> e
-                }
+                map[e.id] = if (old == null) e else old.copy(
+                    key = old.key.ifBlank { e.key },
+                    at = maxOf(old.at, e.at),
+                    listenMs = maxOf(old.listenMs, e.listenMs),
+                )
             }
             return map.values.sortedBy { it.id }
         }
@@ -287,16 +283,11 @@ data class SharedProfile(
             return map.values.sortedWith(compareByDescending<SearchEntry> { it.at }.thenBy { it.value })
         }
 
-        private fun playlistSignature(p: PlaylistEntry): String = buildString {
-            append(p.name).append('|').append(p.createdAt)
-            for (song in p.songs) append('|').append(song.key).append(':').append(song.addedAt)
-        }
-
-        private fun valueSignature(v: SettingValue): String = when (v) {
-            is SettingValue.Num -> "n:${v.value}"
-            is SettingValue.Flag -> "b:${v.value}"
-            is SettingValue.Text -> "s:${v.value}"
-            is SettingValue.Nums -> "a:${v.value.joinToString(",")}"
+        private fun jsonText(v: SettingValue): String = when (v) {
+            is SettingValue.Num -> v.value.toString()
+            is SettingValue.Flag -> if (v.value) "true" else "false"
+            is SettingValue.Text -> JSONObject.quote(v.value)
+            is SettingValue.Nums -> v.value.joinToString(prefix = "[", postfix = "]")
         }
 
         // ---- JSON in / out -------------------------------------------------------------

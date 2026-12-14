@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.RegularExpressions;
 
 namespace YelvDesktop;
 
@@ -8,6 +9,8 @@ public sealed class Song
     public string Title { get; set; } = "";
     public string Artist { get; set; } = "";
     public string Album { get; set; } = "";
+    /// <summary>可选：info.json 里的 albumGroup，用来区分同名但不同发行版的专辑（如两首单曲都叫 Orion）。</summary>
+    public string AlbumGroup { get; set; } = "";
     public string Genre { get; set; } = "";
     public string Intro { get; set; } = "";
     public string Credits { get; set; } = "";
@@ -90,15 +93,57 @@ public sealed class Playlist
 
 public static class Names
 {
+    /// <summary>名字里本身带分隔符、但不能拆开的乐队/组合。</summary>
+    static readonly string[] ProtectedArtists =
+    {
+        "Above & Beyond", "Dok & Martin", "King Gizzard & The Lizard Wizard",
+        "Earth, Wind & Fire", "Tyler, The Creator", "Simon & Garfunkel", "R!N/Gemie",
+    };
+
+    // 空白可选的硬分隔符：/ ／ 、 , ， & ×；x / feat. / ft. / featuring / with / vs. 以及下划线只在两侧有空白时才算分隔符。
+    static readonly Regex ArtistSplit = new(
+        @"\s*(?:[/／、,，&×])\s*|\s+(?:[xX]|feat\.?|ft\.?|featuring|with|vs\.?)\s+|\s+_\s+",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    static readonly Regex ExplicitTail = new(@"\s*[\(（\[]\s*Explicit\s*[\)）\]]\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
+
     public static List<string> ArtistNames(string raw)
     {
-        var parts = System.Text.RegularExpressions.Regex.Split(raw ?? "", @"\s*[/／]\s*")
-            .Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
-        if (parts.Count == 0) parts.Add(string.IsNullOrWhiteSpace(raw) ? "未知艺人" : raw.Trim());
-        return parts;
+        if (string.IsNullOrWhiteSpace(raw)) return new List<string> { "未知艺人" };
+        var s = raw;
+        for (var i = 0; i < ProtectedArtists.Length; i++)
+        {
+            var name = ProtectedArtists[i];
+            if (s.IndexOf(name, StringComparison.OrdinalIgnoreCase) < 0) continue;
+            s = Regex.Replace(s, Regex.Escape(name), "\u0001" + i + "\u0002", RegexOptions.IgnoreCase);
+        }
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>();
+        foreach (var rawPart in ArtistSplit.Split(s))
+        {
+            var part = Regex.Replace(rawPart, "\u0001(\\d+)\u0002", m => ProtectedArtists[int.Parse(m.Groups[1].Value)]).Trim();
+            if (part.Length > 0 && seen.Add(part)) result.Add(part);
+        }
+        if (result.Count == 0) result.Add(raw.Trim());
+        return result;
     }
 
     public static string GenreName(string raw) => string.IsNullOrWhiteSpace(raw) ? "未分类" : raw.Trim();
 
+    public static string GenreKey(string raw) => GenreName(raw).ToLowerInvariant();
+
     public static string ArtistKey(string name) => name.Trim().ToLowerInvariant();
+
+    /// <summary>专辑标题归一化：去掉末尾的 (Explicit)/[Explicit]，合并空白、转小写；空标题归入未知专辑。</summary>
+    public static string AlbumTitleKey(string raw)
+    {
+        var s = ExplicitTail.Replace((raw ?? "").Trim(), "").Trim();
+        s = Spaces.Replace(s, " ").Trim();
+        return s.Length == 0 ? "未知专辑" : s.ToLowerInvariant();
+    }
+
+    /// <summary>专辑聚合键：优先用 info.json 的 albumGroup，否则按归一化标题；这样同一张合辑里不同艺人的歌会归到一张专辑。</summary>
+    public static string AlbumGroupKey(Song song) =>
+        string.IsNullOrWhiteSpace(song.AlbumGroup) ? "t:" + AlbumTitleKey(song.Album) : "g:" + song.AlbumGroup.Trim().ToLowerInvariant();
 }

@@ -97,11 +97,12 @@ object SmartPlaylists {
             }
 
         pool.filter { it.genre.isNotBlank() }
-            .groupBy { genreName(it.genre) }
+            .groupBy { com.musicapp.data.model.genreKey(it.genre) }
             .filter { it.value.size >= MIN_GROUP }
             .entries.sortedWith(compareByDescending<Map.Entry<String, List<Song>>> { it.value.size }.thenBy { it.key })
             .take(6)
-            .forEach { (name, list) ->
+            .forEach { (_, list) ->
+                val name = list.groupingBy { com.musicapp.data.model.genreName(it.genre) }.eachCount().maxBy { it.value }.key
                 out += SmartPlaylist(
                     key = "genre:$name",
                     title = name,
@@ -132,8 +133,10 @@ object SmartPlaylists {
     }
 
     private fun matchesMood(song: Song, mood: Mood): Boolean {
-        if (mood.key == "retro" && song.year in 1901..1999) return true
         val text = "${song.genre} ${song.album} ${song.title} ${song.intro}".lowercase()
-        return mood.words.any { it in text }
+        return mood.words.any { word ->
+            if (word.any { it.code > 127 }) word in text
+            else Regex("(?<![a-z0-9])${Regex.escape(word)}(?![a-z0-9])").containsMatchIn(text)
+        }
     }
 }

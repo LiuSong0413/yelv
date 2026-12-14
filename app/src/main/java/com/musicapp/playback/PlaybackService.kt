@@ -143,15 +143,23 @@ class PlaybackService : MediaLibraryService() {
                 if (isPlaying) ensureListen(player.currentMediaItem?.mediaId) else pauseListen()
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) sleepTimer.onTrackEnded()
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                    sleepTimer.onTrackEnded()
-                }
                 val blocked = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
-                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
                 if (!skippingDisliked && blocked && mediaItem?.mediaId in dislikedIds) {
                     skipDisliked(player)
+                    if (!player.isPlaying) sleepTimer.onTrackEnded()
                     return
+                }
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                ) {
+                    sleepTimer.onTrackEnded()
                 }
                 onTrackChanged(player, mediaItem?.mediaId, reason)
             }
@@ -211,6 +219,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        captureOpenListen()
         val row = historyId
         val leftover = pendingListenMs
         pendingListenMs = 0
@@ -313,23 +322,17 @@ class PlaybackService : MediaLibraryService() {
 
     private fun skipDisliked(player: Player) {
         if (skippingDisliked) return
-        val count = player.mediaItemCount
-        if (count <= 1) {
-            player.pause()
-            return
-        }
-        val start = player.currentMediaItemIndex.coerceAtLeast(0)
         skippingDisliked = true
         try {
-            for (step in 1 until count) {
-                val index = (start + step) % count
-                if (player.getMediaItemAt(index).mediaId !in dislikedIds) {
-                    player.seekTo(index, 0)
-                    player.play()
+            var guard = 0
+            while (player.currentMediaItem?.mediaId in dislikedIds && guard++ < player.mediaItemCount) {
+                if (!player.hasNextMediaItem()) {
+                    player.pause()
                     return
                 }
+                player.seekToNextMediaItem()
             }
-            player.pause()
+            if (player.playbackState != Player.STATE_IDLE) player.play()
         } finally {
             skippingDisliked = false
         }
@@ -359,16 +362,24 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun pauseListen() {
+        captureOpenListen()
         flushListen()
-        lastListenMark = 0
     }
 
     private fun finishListen() {
+        captureOpenListen()
         flushListen()
         listenGen++
         historyId = -1
         pendingListenMs = 0
         lastListenMark = 0
+    }
+
+    private fun captureOpenListen() {
+        if (lastListenMark == 0L) return
+        val delta = SystemClock.elapsedRealtime() - lastListenMark
+        lastListenMark = 0
+        if (delta in 1..2_500) pendingListenMs += delta
     }
 
     private fun tickListen(player: Player) {

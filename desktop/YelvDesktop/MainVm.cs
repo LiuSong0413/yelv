@@ -46,6 +46,12 @@ public partial class MainVm : ObservableObject
     public bool Shuffle => Player.Shuffle;
     public RepeatMode Repeat => Player.Repeat;
     public bool RepeatOn => Player.Repeat != RepeatMode.Off;
+    public string RepeatTip => Repeat switch
+    {
+        RepeatMode.All => "列表循环",
+        RepeatMode.One => "单曲循环",
+        _ => "顺序播放",
+    };
     public double PositionMs => Player.Position.TotalMilliseconds;
     public double DurationMs => Player.Duration.TotalMilliseconds;
     public bool IsFavorite => Current != null && State.IsFavorite(Current.Id);
@@ -88,6 +94,8 @@ public partial class MainVm : ObservableObject
     const string SettingMinSizeKb = "minSizeKb";
 
     readonly Dictionary<string, long> _sharedSettingAt = new(StringComparer.Ordinal);
+    bool _skippingDisliked;
+    bool _listenSave;
     string _sharedSettingsUser = "";
     bool _savingPrefs;
 
@@ -216,7 +224,12 @@ public partial class MainVm : ObservableObject
         Player.TrackChanged += OnTrackChanged;
         Player.StateChanged += () => RaisePlayer();
         Player.PositionChanged += () => OnPropertyChanged(nameof(PositionMs));
-        Player.ListenTick += (id, ms) => State.AddListen(id, ms);
+        Player.ListenTick += (id, ms) =>
+        {
+            _listenSave = true;
+            try { State.AddListen(id, ms); }
+            finally { _listenSave = false; }
+        };
         State.Changed += () =>
         {
             OnPropertyChanged(nameof(FavoriteSongs));
@@ -230,7 +243,9 @@ public partial class MainVm : ObservableObject
             OnPropertyChanged(nameof(IsFavorite));
             OnPropertyChanged(nameof(IsDisliked));
             RebuildSmart();
-            if (Current != null && State.IsDisliked(Current.Id) && Player.IsPlaying) Player.Next();
+            if (!_listenSave) RebuildSmart();
+            RefreshQueue();
+            SkipDisliked();
         };
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _uiTimer.Tick += (_, _) => { OnPropertyChanged(nameof(Summary)); OnPropertyChanged(nameof(SummaryPlays)); OnPropertyChanged(nameof(SummarySongs)); OnPropertyChanged(nameof(SummaryListen)); };
@@ -336,10 +351,39 @@ public partial class MainVm : ObservableObject
         Lyrics = Current == null ? new() : Lrc.Load(Current, Lib.SidecarDir);
         OnPropertyChanged(nameof(Lyrics));
         OnPropertyChanged(nameof(Current));
-        if (Current != null) State.RecordPlay(Current.Id);
+        if (Current != null && !State.IsDisliked(Current.Id)) State.RecordPlay(Current.Id);
+        RefreshQueue();
+        RaisePlayer();
+    }
+
+    void RefreshQueue()
+    {
+        if (QueueView.Count == Player.Queue.Count)
+        {
+            var same = true;
+            for (var i = 0; i < QueueView.Count; i++)
+                if (QueueView[i].Id != Player.Queue[i].Id) { same = false; break; }
+            if (same) return;
+        }
         QueueView.Clear();
         foreach (var s in Player.Queue) QueueView.Add(s);
-        RaisePlayer();
+    }
+
+    void SkipDisliked()
+    {
+        if (_skippingDisliked || Current == null || !State.IsDisliked(Current.Id) || !Player.IsPlaying) return;
+        _skippingDisliked = true;
+        try
+        {
+            var spins = 0;
+            while (Current != null && State.IsDisliked(Current.Id) && Player.IsPlaying && spins++ < Player.Queue.Count)
+            {
+                var before = Player.Index;
+                Player.Next(auto: true);
+                if (!Player.IsPlaying || Player.Index == before) break;
+            }
+        }
+        finally { _skippingDisliked = false; }
     }
 
     void RaisePlayer()
@@ -349,13 +393,14 @@ public partial class MainVm : ObservableObject
         OnPropertyChanged(nameof(Shuffle));
         OnPropertyChanged(nameof(Repeat));
         OnPropertyChanged(nameof(RepeatOn));
+        OnPropertyChanged(nameof(RepeatTip));
         OnPropertyChanged(nameof(DurationMs));
         OnPropertyChanged(nameof(IsFavorite));
         OnPropertyChanged(nameof(IsDisliked));
     }
 
-    public void PlaySongs(List<Song> songs, int index = 0, bool includeDisliked = false) =>
-        Player.SetQueue(songs, index, includeDisliked ? null : State.DislikedIds);
+    public void PlaySongs(List<Song> songs, int index = 0, bool includeDisliked = false, bool sequential = false) =>
+        Player.SetQueue(songs, index, includeDisliked ? null : State.DislikedIds, sequential ? false : null);
 
     public void PlayShuffled(List<Song> songs) => Player.PlayShuffled(songs, State.DislikedIds);
 
@@ -402,7 +447,7 @@ public partial class MainVm : ObservableObject
     {
         if (s == null) return;
         var list = CurrentListFor(s);
-        PlaySongs(list, Math.Max(0, list.FindIndex(x => x.Id == s.Id)));
+        PlaySongs(list, Math.Max(0, list.FindIndex(x => x.Id == s.Id)), includeDisliked: Page == Page.Dislike);
     }
 
     List<Song> CurrentListFor(Song s)
@@ -414,12 +459,20 @@ public partial class MainVm : ObservableObject
             Page.Genre => Lib.SongsOfGenre(PageArg),
             Page.Folder => Lib.SongsInFolder(PageArg),
             Page.Dislike => DislikedSongs,
+            Page.Search => SearchHits(),
+            Page.Home when RecentSongs.Any(x => x.Id == s.Id) => RecentSongs,
             Page.Playlist when PageArg == "fav" => FavoriteSongs,
             Page.Playlist => State.Resolve(State.Playlists.FirstOrDefault(p => p.Id.ToString() == PageArg)?.Songs ?? new(), Lib),
             Page.Smart => Smart.FirstOrDefault(x => x.Key == PageArg)?.Songs ?? Lib.Songs,
             _ => Lib.Songs,
         };
     }
+
+    List<Song> SearchHits() => string.IsNullOrWhiteSpace(SearchQuery)
+        ? new()
+        : Lib.Songs.Where(s => s.Title.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)
+                            || s.Artist.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)
+                            || s.Album.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)).ToList();
 
     [RelayCommand]
     void Navigate(string target)
@@ -477,11 +530,7 @@ public partial class MainVm : ObservableObject
         }
     }
 
-    public List<Song> SearchSongs => string.IsNullOrWhiteSpace(SearchQuery)
-        ? new()
-        : Lib.Songs.Where(s => s.Title.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)
-                            || s.Artist.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)
-                            || s.Album.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)).Take(60).ToList();
+    public List<Song> SearchSongs => SearchHits();
 
     public List<Album> SearchAlbums => string.IsNullOrWhiteSpace(SearchQuery)
         ? new()

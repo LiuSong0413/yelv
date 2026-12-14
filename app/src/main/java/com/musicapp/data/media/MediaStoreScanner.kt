@@ -1,6 +1,7 @@
 package com.musicapp.data.media
 
 import android.content.Context
+import android.os.Build
 import android.provider.MediaStore
 import com.musicapp.data.model.Song
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,8 +45,11 @@ class MediaStoreScanner @Inject constructor(
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATE_ADDED,
-            MediaStore.Audio.Media.GENRE,
-        )
+        ) + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            arrayOf(MediaStore.Audio.Media.GENRE)
+        } else {
+            emptyArray<String>()
+        }
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND " +
             "${MediaStore.Audio.Media.DURATION} >= ? AND ${MediaStore.Audio.Media.SIZE} >= ?"
         val args = arrayOf(minDurationMs.toString(), minSizeBytes.toString())
@@ -71,8 +75,9 @@ class MediaStoreScanner @Inject constructor(
             val dataCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val sizeCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
             val addedCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
-            val genreCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.GENRE)
+            val genreCol = c.getColumnIndex(MediaStore.Audio.Media.GENRE)
             while (c.moveToNext()) {
+                val rawTrack = c.getInt(trackCol)
                 songs += Song(
                     id = c.getLong(idCol),
                     title = c.getString(titleCol) ?: "未知曲目",
@@ -81,12 +86,12 @@ class MediaStoreScanner @Inject constructor(
                     album = c.getString(albumCol) ?: "未知专辑",
                     albumId = c.getLong(albumIdCol),
                     durationMs = c.getLong(durationCol),
-                    track = c.getInt(trackCol),
+                    track = if (rawTrack > 0) rawTrack % 1000 else rawTrack,
                     year = c.getInt(yearCol),
                     path = c.getString(dataCol) ?: "",
                     size = c.getLong(sizeCol),
                     dateAdded = c.getLong(addedCol),
-                    genre = c.getString(genreCol) ?: "",
+                    genre = if (genreCol >= 0) c.getString(genreCol) ?: "" else "",
                 )
             }
         }

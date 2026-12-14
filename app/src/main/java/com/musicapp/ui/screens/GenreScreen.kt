@@ -47,7 +47,7 @@ fun GenreScreen(name: String, mainVm: MainViewModel, navController: NavHostContr
             item {
                 PlayAllBar(
                     count = songs.size,
-                    onPlayAll = { playerVm.playSongs(songs) },
+                    onPlayAll = { playerVm.playSongs(songs, sequential = true) },
                     onShuffle = { playerVm.playSongsShuffled(songs) },
                 )
             }

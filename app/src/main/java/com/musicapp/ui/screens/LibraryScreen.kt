@@ -169,7 +169,7 @@ private fun SongsTab(
                 item {
                     PlayAllBar(
                         count = songs.size,
-                        onPlayAll = { playerVm.playSongs(songs) },
+                        onPlayAll = { playerVm.playSongs(songs, sequential = true) },
                         onShuffle = { playerVm.playSongsShuffled(songs) },
                     )
                 }
@@ -201,7 +201,7 @@ private fun AlbumsGrid(albums: List<Album>, navController: NavHostController) {
     ) {
         items(albums, key = { it.id }) { album ->
             Column(Modifier.clickable { navController.navigate(Routes.album(album.id)) }) {
-                AlbumArt(album.id, album.firstSongId, Modifier.fillMaxWidth().aspectRatio(1f))
+                AlbumArt(album.coverAlbumId, album.firstSongId, Modifier.fillMaxWidth().aspectRatio(1f))
                 Text(
                     album.title,
                     color = Color.White,

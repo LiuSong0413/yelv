@@ -35,10 +35,9 @@ function Target-Path([string]$sub, [string]$name) {
 
 $folderPaths = $FolderNames | ForEach-Object { Join-Path $Root $_ }
 $all = @(Get-ChildItem -LiteralPath $Root -Recurse -File | Where-Object {
-    # 共享用户数据（MusicFile/user/<user>/profile.json）由 sync-music.ps1 单独合并，
-    # 不能被当成 json 边车挪进 info/。
+    # user/ 由同步脚本合并，.yelv-sync/ 是校验缓存，都不能当成边车挪进 info/。
     $rel = $_.FullName.Substring($Root.Length + 1)
-    if ($rel -match '^user[\\/]') { return $false }
+    if ($rel -match '^user[\\/]' -or $rel -match '^\.yelv-sync[\\/]') { return $false }
     $parent = $_.Directory.FullName
     $inFolder = $false
     foreach ($f in $folderPaths) { if ($parent -eq $f) { $inFolder = $true } }

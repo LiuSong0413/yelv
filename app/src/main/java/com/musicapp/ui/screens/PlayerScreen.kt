@@ -15,8 +15,12 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -62,8 +66,6 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +89,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
@@ -502,6 +505,8 @@ private fun PlayerControls(
     val playInteraction = remember { MutableInteractionSource() }
     val playPressed by playInteraction.collectIsPressedAsState()
     var sliderPos by remember { mutableStateOf<Float?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+    var holdUntil by remember { mutableStateOf(0L) }
     val playSize = if (landscape) 56.dp else 64.dp
     val iconSize = if (landscape) 30.dp else 36.dp
 
@@ -548,22 +553,25 @@ private fun PlayerControls(
                 ) { actions.toggleFavorite(song) }
             }
         }
-        Slider(
-            value = (sliderPos ?: state.positionMs.toFloat()).coerceIn(0f, maxOf(1f, state.durationMs.toFloat())),
-            onValueChange = { sliderPos = it },
-            onValueChangeFinished = {
-                sliderPos?.let { playerVm.seekTo(it.toLong()) }
-                sliderPos = null
-            },
-            valueRange = 0f..maxOf(1f, state.durationMs.toFloat()),
+        SeekBar(
+            positionMs = sliderPos?.toLong() ?: state.positionMs,
+            durationMs = state.durationMs,
             enabled = state.durationMs > 0,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = Color(0xFF4D4D4D),
-            ),
-            modifier = Modifier.fillMaxWidth(),
+            onPreview = { ms ->
+                dragging = true
+                sliderPos = ms.toFloat()
+                holdUntil = android.os.SystemClock.elapsedRealtime() + 800
+            },
+            onSeek = { playerVm.seekTo(it) },
+            onSeekFinished = { dragging = false },
         )
+        LaunchedEffect(state.positionMs, sliderPos, dragging) {
+            if (dragging) return@LaunchedEffect
+            val held = sliderPos ?: return@LaunchedEffect
+            val caughtUp = kotlin.math.abs(state.positionMs - held) < 900f
+            val expired = android.os.SystemClock.elapsedRealtime() > holdUntil
+            if (caughtUp || expired) sliderPos = null
+        }
         Row(Modifier.fillMaxWidth()) {
             Text(
                 formatDuration((sliderPos ?: state.positionMs.toFloat()).toLong()),
@@ -631,6 +639,72 @@ private fun PlayerControls(
                 Icon(Icons.Rounded.Timer, "睡眠定时器", tint = if (timerRemaining != 0L) accent else TextSecondary)
             }
         }
+    }
+}
+
+@Composable
+private fun SeekBar(
+    positionMs: Long,
+    durationMs: Long,
+    enabled: Boolean,
+    onPreview: (Long) -> Unit,
+    onSeek: (Long) -> Unit,
+    onSeekFinished: () -> Unit,
+) {
+    val fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .pointerInput(durationMs, enabled) {
+                if (!enabled || durationMs <= 0L) return@pointerInput
+                fun at(x: Float): Long {
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    return ((x / width).coerceIn(0f, 1f) * durationMs).toLong()
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    down.consume()
+                    var latest = at(down.position.x)
+                    onPreview(latest)
+                    onSeek(latest)
+                    var lastSeek = android.os.SystemClock.elapsedRealtime()
+                    drag(down.id) { change ->
+                        change.consume()
+                        latest = at(change.position.x)
+                        onPreview(latest)
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastSeek >= 60) {
+                            lastSeek = now
+                            onSeek(latest)
+                        }
+                    }
+                    onSeek(latest)
+                    onSeekFinished()
+                }
+            },
+    ) {
+        val trackY = size.height / 2f
+        val stroke = 6.dp.toPx()
+        drawLine(
+            color = Color(0xFF4D4D4D),
+            start = Offset(0f, trackY),
+            end = Offset(size.width, trackY),
+            strokeWidth = stroke,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+        drawLine(
+            color = Color.White,
+            start = Offset(0f, trackY),
+            end = Offset(size.width * fraction, trackY),
+            strokeWidth = stroke,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 8.dp.toPx(),
+            center = Offset(size.width * fraction, trackY),
+        )
     }
 }
 

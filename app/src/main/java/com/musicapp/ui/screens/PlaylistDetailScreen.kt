@@ -192,7 +192,7 @@ fun PlaylistDetailScreen(playlistId: Long, mainVm: MainViewModel, navController:
         item {
             PlayAllBar(
                 count = songs.size,
-                onPlayAll = { playerVm.playSongs(songs) },
+                onPlayAll = { playerVm.playSongs(songs, sequential = true) },
                 onShuffle = { playerVm.playSongsShuffled(songs) },
             )
         }

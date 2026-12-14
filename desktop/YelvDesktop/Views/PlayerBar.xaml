@@ -72,7 +72,7 @@
                             Command="{Binding NextCommand}">
                         <ui:Icon Data="{StaticResource Ico.Next}" Width="20" Height="20" Foreground="#FFEDEDED"/>
                     </Button>
-                    <Button Style="{StaticResource BtnIcon}" Width="34" Height="34" Margin="10,0,0,0" ToolTip="循环"
+                    <Button Style="{StaticResource BtnIcon}" Width="34" Height="34" Margin="10,0,0,0" ToolTip="{Binding RepeatTip}"
                             Command="{Binding CycleRepeatCommand}"
                             Foreground="{Binding RepeatOn, Converter={x:Static local:AccentWhenTrueConverter.Instance}}">
                         <ui:Icon Data="{Binding Repeat, Converter={x:Static local:RepeatIconConverter.Instance}}"
@@ -88,7 +88,7 @@
                     <TextBlock x:Name="PosText" Text="0:00" Style="{StaticResource T.Caption}" Foreground="{StaticResource TextSecondaryBrush}"
                                VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"/>
                     <Slider x:Name="Progress" Grid.Column="1" Style="{StaticResource ProgressSlider}"
-                            Minimum="0" Maximum="1" Value="0" VerticalAlignment="Center"
+                            Height="32" Minimum="0" Maximum="1" Value="0" VerticalAlignment="Center"
                             IsMoveToPointEnabled="True"/>
                     <TextBlock x:Name="DurText" Grid.Column="2" Text="0:00" Style="{StaticResource T.Caption}"
                                Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"

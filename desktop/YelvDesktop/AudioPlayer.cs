@@ -39,10 +39,16 @@ public sealed class AudioPlayer : IDisposable
     readonly DispatcherTimer _timer;
     List<int> _shuffleOrder = new();
     long _listenAccum;
+    string? _listenFor;
     DateTime _lastTick = DateTime.UtcNow;
+    readonly Dispatcher _ui;
+    int _playGen;
+    bool _armEnd = true;
+    bool _suppressEnd;
 
     public AudioPlayer()
     {
+        _ui = Dispatcher.CurrentDispatcher;
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(100) };
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
@@ -55,15 +61,15 @@ public sealed class AudioPlayer : IDisposable
         _lastTick = now;
         if (IsPlaying && Current != null)
         {
+            if (_listenFor != null && _listenFor != Current.Id) CommitListen();
+            _listenFor = Current.Id;
             _listenAccum += delta;
-            if (_listenAccum >= 5000)
-            {
-                ListenTick?.Invoke(Current.Id, _listenAccum);
-                _listenAccum = 0;
-            }
+            if (_listenAccum >= 5000) CommitListen();
         }
-        if (_stream != null && IsPlaying && _stream.Position >= _stream.Length)
+        if (IsPlaying && _stream != null && _stream.CurrentTime.TotalSeconds >= 2) _armEnd = true;
+        if (_stream != null && IsPlaying && _armEnd && _stream.Position >= _stream.Length)
         {
+            _armEnd = false;
             OnEnded();
             return;
         }
@@ -72,13 +78,24 @@ public sealed class AudioPlayer : IDisposable
 
     public event Action<string, long>? ListenTick;
 
+    void CommitListen()
+    {
+        var id = _listenFor;
+        var ms = _listenAccum;
+        _listenAccum = 0;
+        if (ms > 0 && id != null) ListenTick?.Invoke(id, ms);
+    }
+
     void OnEnded()
     {
         if (Repeat == RepeatMode.One) { Seek(TimeSpan.Zero); Play(); return; }
         Next(auto: true);
     }
 
-    public void SetQueue(List<Song> songs, int startIndex, ISet<string>? blocked = null)
+    /// <param name="shuffle">
+    /// true 切到随机播放，false 切到顺序播放。两者互斥；null 表示沿用当前模式（点某一首时）。
+    /// </param>
+    public void SetQueue(List<Song> songs, int startIndex, ISet<string>? blocked = null, bool? shuffle = null)
     {
         if (songs.Count == 0) return;
         var kept = songs.Where((s, i) => i == startIndex || blocked == null || !blocked.Contains(s.Id)).ToList();
@@ -86,6 +103,11 @@ public sealed class AudioPlayer : IDisposable
         var startId = songs[Math.Clamp(startIndex, 0, songs.Count - 1)].Id;
         Queue = kept;
         Index = Math.Max(0, kept.FindIndex(s => s.Id == startId));
+        if (shuffle.HasValue)
+        {
+            Shuffle = shuffle.Value;
+            if (Shuffle) Repeat = RepeatMode.Off;
+        }
         RebuildShuffle();
         LoadCurrent();
         Play();
@@ -93,8 +115,8 @@ public sealed class AudioPlayer : IDisposable
 
     public void PlayShuffled(List<Song> songs, ISet<string>? blocked = null)
     {
-        Shuffle = true;
-        SetQueue(songs, new Random().Next(songs.Count), blocked);
+        if (songs.Count == 0) return;
+        SetQueue(songs, new Random().Next(songs.Count), blocked, shuffle: true);
     }
 
     void RebuildShuffle()
@@ -115,9 +137,12 @@ public sealed class AudioPlayer : IDisposable
 
     void LoadCurrent()
     {
+        CommitListen();
         StopStream();
         var song = Current;
+        _listenFor = song?.Id;
         if (song == null) return;
+        var gen = ++_playGen;
         try
         {
             var ext = Path.GetExtension(song.Path).ToLowerInvariant();
@@ -125,7 +150,15 @@ public sealed class AudioPlayer : IDisposable
             _gain = new NAudio.Wave.SampleProviders.VolumeSampleProvider(_stream.ToSampleProvider()) { Volume = _volume };
             _out = new WasapiOut(NAudio.CoreAudioApi.AudioClientShareMode.Shared, 200);
             _out.Init(_gain.ToWaveProvider());
-            _out.PlaybackStopped += (_, _) => { };
+            _suppressEnd = false;
+            _armEnd = true;
+            _out.PlaybackStopped += (_, _) => _ui.BeginInvoke(() =>
+            {
+                // 主动切歌会先停掉输出；只有这一首自己放完才往下走。
+                if (gen != _playGen || _suppressEnd || !IsPlaying || !_armEnd) return;
+                _armEnd = false;
+                OnEnded();
+            });
         }
         catch
         {
@@ -138,6 +171,7 @@ public sealed class AudioPlayer : IDisposable
 
     void StopStream()
     {
+        _suppressEnd = true;
         try { _out?.Stop(); } catch { }
         _out?.Dispose();
         _stream?.Dispose();
@@ -187,10 +221,21 @@ public sealed class AudioPlayer : IDisposable
             if (nextPos >= _shuffleOrder.Count)
             {
                 if (Repeat == RepeatMode.Off && auto) { Pause(); Seek(TimeSpan.Zero); return; }
-                RebuildShuffle();
-                nextPos = 0;
+                if (Queue.Count <= 1)
+                {
+                    Index = 0;
+                }
+                else
+                {
+                    // 重新洗牌后当前这首在最前，手动下一首从第二首开始，避免又放同一首。
+                    RebuildShuffle();
+                    Index = _shuffleOrder.Count > 1 ? _shuffleOrder[1] : _shuffleOrder[0];
+                    LoadCurrent();
+                    Play();
+                    return;
+                }
             }
-            Index = _shuffleOrder[nextPos];
+            else Index = _shuffleOrder[nextPos];
         }
         else
         {
@@ -210,7 +255,12 @@ public sealed class AudioPlayer : IDisposable
     {
         if (Queue.Count == 0) return;
         if (Position.TotalSeconds > 3) { Seek(TimeSpan.Zero); return; }
-        Index = Index <= 0 ? Queue.Count - 1 : Index - 1;
+        if (Shuffle && _shuffleOrder.Count == Queue.Count)
+        {
+            var pos = _shuffleOrder.IndexOf(Index);
+            Index = pos > 0 ? _shuffleOrder[pos - 1] : _shuffleOrder[^1];
+        }
+        else Index = Index <= 0 ? Queue.Count - 1 : Index - 1;
         LoadCurrent();
         Play();
     }
@@ -218,17 +268,36 @@ public sealed class AudioPlayer : IDisposable
     public void PlayNext(Song s)
     {
         if (Queue.Count == 0) { SetQueue(new List<Song> { s }, 0); return; }
+        var currentId = Index >= 0 && Index < Queue.Count ? Queue[Index].Id : null;
         Queue.RemoveAll(x => x.Id == s.Id);
+        if (currentId != null)
+        {
+            var at = Queue.FindIndex(x => x.Id == currentId);
+            if (at >= 0) Index = at;
+        }
         Queue.Insert(Math.Min(Index + 1, Queue.Count), s);
+        if (currentId != null)
+        {
+            var at = Queue.FindIndex(x => x.Id == currentId);
+            if (at >= 0) Index = at;
+        }
         RebuildShuffle();
+        var nextAt = Queue.FindIndex(x => x.Id == s.Id);
+        if (Shuffle && nextAt > 0)
+        {
+            _shuffleOrder.Remove(nextAt);
+            _shuffleOrder.Insert(1, nextAt);
+        }
         StateChanged?.Invoke();
     }
 
     public void AddToQueue(Song s)
     {
         if (Queue.Count == 0) { SetQueue(new List<Song> { s }, 0); return; }
-        if (!Queue.Any(x => x.Id == s.Id)) Queue.Add(s);
-        RebuildShuffle();
+        if (Queue.Any(x => x.Id == s.Id)) return;
+        Queue.Add(s);
+        if (_shuffleOrder.Count == Queue.Count - 1) _shuffleOrder.Add(Queue.Count - 1);
+        else _shuffleOrder = Enumerable.Range(0, Queue.Count).ToList();
         StateChanged?.Invoke();
     }
 
@@ -246,6 +315,7 @@ public sealed class AudioPlayer : IDisposable
     public void ToggleShuffle()
     {
         Shuffle = !Shuffle;
+        if (Shuffle) Repeat = RepeatMode.Off;
         RebuildShuffle();
         StateChanged?.Invoke();
     }
@@ -253,12 +323,14 @@ public sealed class AudioPlayer : IDisposable
     public void CycleRepeat()
     {
         Repeat = Repeat switch { RepeatMode.Off => RepeatMode.All, RepeatMode.All => RepeatMode.One, _ => RepeatMode.Off };
+        if (Repeat != RepeatMode.Off) Shuffle = false;
         StateChanged?.Invoke();
     }
 
     public void Dispose()
     {
         _timer.Stop();
+        CommitListen();
         StopStream();
     }
 }

@@ -23,7 +23,7 @@ class LyricsRepository @Inject constructor(
 
     suspend fun load(song: Song): List<LyricLine> = withContext(Dispatchers.IO) {
         val dir = settingsStore.settings.first().sidecarDir
-        val lines = sidecar(song, dir) ?: embedded(song) ?: remote(song)
+        val lines = sidecar(song, dir) ?: embedded(song).takeIf { it.isNotEmpty() } ?: remote(song)
         if (lines.isEmpty()) lines else attachTranslation(lines, song, dir)
     }
 
@@ -49,11 +49,16 @@ class LyricsRepository @Inject constructor(
         val tr = runCatching { LrcParser.parse(file.readText()) }.getOrNull()
             ?.filter { it.timeMs >= 0 && it.text.isNotBlank() }.orEmpty()
         if (tr.isEmpty()) return lines
+        val used = HashSet<Int>()
         return lines.map { line ->
-            if (line.timeMs < 0) line else line.copy(
-                translation = tr.minByOrNull { kotlin.math.abs(it.timeMs - line.timeMs) }
-                    ?.takeIf { kotlin.math.abs(it.timeMs - line.timeMs) <= 900 }?.text.orEmpty(),
-            )
+            if (line.timeMs < 0) line else {
+                val idx = tr.indices
+                    .filter { it !in used }
+                    .minByOrNull { kotlin.math.abs(tr[it].timeMs - line.timeMs) }
+                val hit = idx?.takeIf { kotlin.math.abs(tr[it].timeMs - line.timeMs) <= 900 }
+                if (hit != null) used += hit
+                line.copy(translation = if (hit != null) tr[hit].text else "")
+            }
         }
     }
 

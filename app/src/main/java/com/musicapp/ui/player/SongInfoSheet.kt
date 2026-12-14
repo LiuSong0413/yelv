@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.musicapp.data.model.Song
+import com.musicapp.data.model.artistNames
 import com.musicapp.data.model.artistRouteId
+import com.musicapp.ui.LocalSongActions
 import com.musicapp.ui.Routes
 import com.musicapp.ui.components.TrackArt
 import com.musicapp.ui.theme.SpotifyCard
@@ -54,6 +56,7 @@ fun SongInfoSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
+    val actions = LocalSongActions.current
     var tech by remember { mutableStateOf("") }
     LaunchedEffect(song?.mediaId) {
         if (song == null) {
@@ -182,7 +185,7 @@ fun SongInfoSheet(
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
                             onDismiss()
-                            navController.navigate(Routes.album(song.albumId))
+                            actions.goToAlbum(song)
                         },
                     ) {
                         Text("查看专辑", color = Color.Black, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
@@ -192,7 +195,7 @@ fun SongInfoSheet(
                         color = SpotifyCard,
                         modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
                             onDismiss()
-                            navController.navigate(Routes.artist(artistRouteId(song.artist)))
+                            navController.navigate(Routes.artist(artistRouteId(artistNames(song.artist).first())))
                         },
                     ) {
                         Text("查看歌手", color = Color.White, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))

@@ -49,8 +49,8 @@ fun AlbumDetailScreen(albumId: Long, mainVm: MainViewModel, navController: NavHo
     val playerVm = LocalPlayerViewModel.current
     val playerState by playerVm.state.collectAsStateWithLifecycle()
     val album = lib.albums.find { it.id == albumId }
-    val songs = remember(lib.songs, albumId) { mainVm.library.songsOfAlbum(albumId) }
-    val dominant = rememberDominantColor(album?.let { AlbumArtData(it.id, songUri(it.firstSongId)) })
+    val songs = remember(lib.songs, lib.albums, albumId) { mainVm.library.songsOfAlbum(albumId) }
+    val dominant = rememberDominantColor(album?.let { AlbumArtData(it.coverAlbumId, songUri(it.firstSongId)) })
     val headerTop = lerp(dominant, SpotifyBlack, 0.5f)
     val landscape = rememberIsLandscape()
 
@@ -67,7 +67,7 @@ fun AlbumDetailScreen(albumId: Long, mainVm: MainViewModel, navController: NavHo
                         Modifier.fillMaxWidth().padding(start = 64.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AlbumArt(albumId, album?.firstSongId, Modifier.size(132.dp))
+                        AlbumArt(album?.coverAlbumId ?: -1L, album?.firstSongId, Modifier.size(132.dp))
                         Column(Modifier.padding(start = 18.dp)) {
                             Text(
                                 album?.title ?: "专辑",
@@ -83,7 +83,7 @@ fun AlbumDetailScreen(albumId: Long, mainVm: MainViewModel, navController: NavHo
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 16.dp),
                     ) {
-                        AlbumArt(albumId, album?.firstSongId, Modifier.size(200.dp))
+                        AlbumArt(album?.coverAlbumId ?: -1L, album?.firstSongId, Modifier.size(200.dp))
                         Text(
                             album?.title ?: "专辑",
                             style = MaterialTheme.typography.headlineSmall,
@@ -106,7 +106,7 @@ fun AlbumDetailScreen(albumId: Long, mainVm: MainViewModel, navController: NavHo
         item {
             PlayAllBar(
                 count = songs.size,
-                onPlayAll = { playerVm.playSongs(songs) },
+                onPlayAll = { playerVm.playSongs(songs, sequential = true) },
                 onShuffle = { playerVm.playSongsShuffled(songs) },
             )
         }

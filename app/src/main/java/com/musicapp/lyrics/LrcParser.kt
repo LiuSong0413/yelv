@@ -14,10 +14,17 @@ object LrcParser {
         content.lineSequence().forEach { line ->
             val matches = timeTag.findAll(line).toList()
             if (matches.isEmpty()) return@forEach
-            val text = wordTag.replace(line.substring(matches.last().range.last + 1), "").trim()
-            if (text.isBlank()) return@forEach
-            matches.forEach { m ->
-                lines += LyricLine(timestamp(m) - offset, text)
+            val owned = matches.mapIndexed { i, m ->
+                val start = m.range.last + 1
+                val end = if (i + 1 < matches.size) matches[i + 1].range.first else line.length
+                m to wordTag.replace(line.substring(start, end), "").trim()
+            }.filter { it.second.isNotEmpty() }
+            if (owned.isEmpty()) return@forEach
+            if (owned.size == 1) {
+                val text = owned[0].second
+                matches.forEach { m -> lines += LyricLine(timestamp(m) - offset, text) }
+            } else {
+                owned.forEach { (m, text) -> lines += LyricLine(timestamp(m) - offset, text) }
             }
         }
         val sorted = lines.sortedBy { it.timeMs }

@@ -40,15 +40,17 @@
                 </Grid>
 
                 <StackPanel Orientation="Horizontal" Margin="0,26,0,0">
-                    <Button Style="{StaticResource BtnPrimary}" Click="OnPlayAll" Padding="24,12">
+                    <Button x:Name="PlayButton" Style="{StaticResource BtnPrimary}" Click="OnPlayAll" Padding="24,12">
                         <StackPanel Orientation="Horizontal">
-                            <ui:Icon Data="{StaticResource Ico.Play}" Width="19" Height="19" VerticalAlignment="Center"/>
+                            <ui:Icon Data="{StaticResource Ico.Play}" Width="19" Height="19" VerticalAlignment="Center"
+                                     Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                             <TextBlock Text="播放" Margin="9,0,0,0" VerticalAlignment="Center" FontWeight="Bold" FontSize="14"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource BtnSecondary}" Margin="12,0,0,0" Click="OnShuffle" Padding="22,12">
+                    <Button x:Name="ShuffleButton" Style="{StaticResource BtnSecondary}" Margin="12,0,0,0" Click="OnShuffle" Padding="22,12">
                         <StackPanel Orientation="Horizontal">
-                            <ui:Icon Data="{StaticResource Ico.Shuffle}" Width="18" Height="18" VerticalAlignment="Center"/>
+                            <ui:Icon Data="{StaticResource Ico.Shuffle}" Width="18" Height="18" VerticalAlignment="Center"
+                                     Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                             <TextBlock Text="随机播放" Margin="9,0,0,0" VerticalAlignment="Center" FontWeight="Bold" FontSize="14"/>
                         </StackPanel>
                     </Button>

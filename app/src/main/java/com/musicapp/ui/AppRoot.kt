@@ -252,7 +252,7 @@ fun MusicApp() {
                 toggleDislike = { song -> scope.launch { mainVm.playlistRepo.toggleDislike(song.mediaId) } },
                 isDisliked = { mediaId -> mainVm.playlistRepo.isDisliked(mediaId) },
                 requestAddToPlaylist = { pendingSong = it },
-                goToAlbum = { navController.navigate(Routes.album(it.albumId)) },
+                goToAlbum = { navController.navigate(Routes.album(mainVm.library.albumIdForSong(it))) },
                 goToArtist = { navController.navigate(Routes.artist(artistRouteId(artistNames(it.artist).first()))) },
                 requestDelete = { pendingDelete = it },
             )

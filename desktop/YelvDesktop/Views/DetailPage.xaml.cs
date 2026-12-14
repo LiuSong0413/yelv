@@ -10,7 +10,7 @@ public partial class DetailPage : UserControl
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Hook();
-        Loaded += (_, _) => Rebuild();
+        Loaded += (_, _) => { Rebuild(); SyncModes(); };
     }
 
     MainVm? Vm => DataContext as MainVm;
@@ -21,6 +21,8 @@ public partial class DetailPage : UserControl
         if (vm == null) return;
         vm.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName is "" or nameof(MainVm.Shuffle))
+                Dispatcher.BeginInvoke(SyncModes);
             if (e.PropertyName is nameof(MainVm.Page) or nameof(MainVm.PageArg) or "" or
                 nameof(MainVm.FavoriteSongs) or nameof(MainVm.DislikedSongs) or nameof(MainVm.Playlists) or nameof(MainVm.Smart))
                 Dispatcher.BeginInvoke(Rebuild);
@@ -150,6 +152,13 @@ public partial class DetailPage : UserControl
         HeroIcon.Data = icon;
         Backdrop.Tint = tint;
         Backdrop.Intensity = vm.Page is Page.Album or Page.Artist ? 1.15 : 0.95;
+        SyncModes();
+    }
+
+    void SyncModes()
+    {
+        if (!IsLoaded || Vm == null) return;
+        OrderModeButtons.Sync(PlayButton, ShuffleButton, Vm.Shuffle);
     }
 
     void OnBack(object sender, RoutedEventArgs e)
@@ -160,6 +169,6 @@ public partial class DetailPage : UserControl
         vm.NavigateCommand.Execute(back);
     }
 
-    void OnPlayAll(object sender, RoutedEventArgs e) => Vm?.PlaySongs(Songs());
+    void OnPlayAll(object sender, RoutedEventArgs e) => Vm?.PlaySongs(Songs(), sequential: true);
     void OnShuffle(object sender, RoutedEventArgs e) => Vm?.PlayShuffled(Songs());
 }

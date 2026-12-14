@@ -219,12 +219,17 @@ fun OnlineDetailScreen(itemId: String, navController: NavHostController, vm: Onl
                         count = state.tracks.size,
                         onPlayAll = {
                             item?.let { it ->
-                                playerVm.playMediaItems(state.tracks.map { t -> t.toMediaItem(it) })
+                                playerVm.playMediaItems(state.tracks.map { t -> t.toMediaItem(it) }, shuffle = false)
                             }
                         },
                         onShuffle = {
                             item?.let { it ->
-                                playerVm.playMediaItems(state.tracks.map { t -> t.toMediaItem(it) }.shuffled())
+                                val tracks = state.tracks
+                                playerVm.playMediaItems(
+                                    tracks.map { t -> t.toMediaItem(it) },
+                                    startIndex = tracks.indices.randomOrNull() ?: 0,
+                                    shuffle = true,
+                                )
                             }
                         },
                     )

@@ -57,9 +57,7 @@ fun ArtistDetailScreen(artistId: Long, mainVm: MainViewModel, navController: Nav
     val playerState by playerVm.state.collectAsStateWithLifecycle()
     val artist = lib.artists.find { it.id == artistId }
     val songs = remember(lib.songs, artistId) { mainVm.library.songsOfArtist(artistId) }
-    val albums = remember(lib.albums, artist?.name) {
-        lib.albums.filter { it.artist.equals(artist?.name, ignoreCase = true) }
-    }
+    val albums = remember(lib.albums, lib.songs, artistId) { mainVm.library.albumsOfArtist(artistId) }
     val landscape = rememberIsLandscape()
 
     LazyColumn(Modifier.fillMaxSize().background(SpotifyBlack)) {
@@ -106,7 +104,7 @@ fun ArtistDetailScreen(artistId: Long, mainVm: MainViewModel, navController: Nav
         item {
             PlayAllBar(
                 count = songs.size,
-                onPlayAll = { playerVm.playSongs(songs) },
+                onPlayAll = { playerVm.playSongs(songs, sequential = true) },
                 onShuffle = { playerVm.playSongsShuffled(songs) },
             )
         }
@@ -127,7 +125,7 @@ fun ArtistDetailScreen(artistId: Long, mainVm: MainViewModel, navController: Nav
                 ) {
                     items(albums, key = { it.id }) { album ->
                         Column(Modifier.width(120.dp).clickable { navController.navigate(Routes.album(album.id)) }) {
-                            AlbumArt(album.id, album.firstSongId, Modifier.fillMaxWidth().aspectRatio(1f))
+                            AlbumArt(album.coverAlbumId, album.firstSongId, Modifier.fillMaxWidth().aspectRatio(1f))
                             Text(
                                 album.title,
                                 color = Color.White,
