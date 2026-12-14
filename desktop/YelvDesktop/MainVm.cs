@@ -310,6 +310,16 @@ public partial class MainVm : ObservableObject
     {
         Smart = SmartPlaylists.Build(Lib.Songs, State.DislikedIds);
         OnPropertyChanged(nameof(Smart));
+        // Warm the cover cache off the UI thread so card collages paint instantly.
+        var warm = Smart;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            foreach (var pl in warm)
+            {
+                if (pl.Kind == SmartKind.Artist) ArtCache.Artist(pl.Title, pl.Songs.Select(s => s.Path));
+                foreach (var s in pl.Songs.Take(4)) ArtCache.For(s, "", 168);
+            }
+        });
     }
 
     public List<SmartPlaylist> SmartShown =>

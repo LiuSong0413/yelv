@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,7 +73,6 @@ fun SmartPlaylistCard(
         label = "smartcard",
     )
     val tones = smartTone(playlist.tone)
-    val cover = playlist.songs.firstOrNull()
     Box(
         modifier
             .width(150.dp)
@@ -81,15 +81,31 @@ fun SmartPlaylistCard(
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-            if (cover != null) {
-                AlbumArt(cover.albumId, cover.id, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
+            val artistImage = if (playlist.kind == SmartKind.ARTIST) {
+                remember(playlist.key) { findArtistImage(playlist.title, playlist.songs.map { it.path }) }
+            } else null
+            if (artistImage != null) {
+                coil.compose.AsyncImage(
+                    model = artistImage,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                )
             } else {
-                Box(Modifier.fillMaxSize().background(Brush.linearGradient(tones)))
+                SmartMosaic(playlist, tones)
             }
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.linearGradient(
-                        listOf(tones[0].copy(alpha = 0.62f), tones[1].copy(alpha = 0.88f)),
+                        listOf(tones[0].copy(alpha = 0.28f), tones[1].copy(alpha = 0.55f)),
+                    ),
+                ),
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.4f), Color.Transparent),
+                        endY = 0.35f,
                     ),
                 ),
             )
@@ -130,6 +146,26 @@ fun SmartPlaylistCard(
                     fontSize = 11.sp,
                     modifier = Modifier.padding(top = 2.dp),
                 )
+            }
+        }
+    }
+}
+@Composable
+private fun SmartMosaic(playlist: SmartPlaylist, tones: List<Color>) {
+    val picks = playlist.songs.take(4)
+    Column(Modifier.fillMaxSize()) {
+        for (row in 0 until 2) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                for (col in 0 until 2) {
+                    val song = picks.getOrNull(row * 2 + col)
+                    Box(Modifier.weight(1f).aspectRatio(1f)) {
+                        if (song != null) {
+                            AlbumArt(song.albumId, song.id, Modifier.fillMaxSize(), RoundedCornerShape(0.dp))
+                        } else {
+                            Box(Modifier.fillMaxSize().background(Brush.linearGradient(tones)))
+                        }
+                    }
+                }
             }
         }
     }
