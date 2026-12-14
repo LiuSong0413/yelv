@@ -4,7 +4,9 @@
 
 # 夜律
 
-深色界面的本地音乐播放器。手机端使用 Kotlin + Compose，桌面端使用 .NET 10 + WPF，两端共用同一份曲库与同一套设计语言。当前版本 1.15。
+深色界面的本地音乐播放器。手机端使用 Kotlin + Compose，桌面端使用 .NET 10 + WPF，两端共用同一份曲库与同一套设计语言。当前版本 1.16。
+
+[下载手机安装包](https://github.com/LiuSong0413/yelv/releases/download/v1.16/Yelv-1.16-android.apk) · [下载 Windows 版](https://github.com/LiuSong0413/yelv/releases/download/v1.16/Yelv-1.16-win-x64.exe)
 
 [![MIT](https://img.shields.io/badge/license-MIT-1DB954)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0+-3DDC84?logo=android&logoColor=white)](https://developer.android.com)

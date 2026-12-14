@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <Version>1.15.0</Version>
+    <Version>1.16.0</Version>
     <AssemblyTitle>夜律</AssemblyTitle>
     <Product>夜律</Product>
     <ApplicationIcon>Assets\yelv.ico</ApplicationIcon>
