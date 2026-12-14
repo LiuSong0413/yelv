@@ -9,6 +9,20 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
+# adb 在长时间批量传输时偶发掉线：失败就重启 server 重试，避免整轮同步中断。
+function Adb-Retry {
+    param([string[]]$Cmd, [int]$Tries = 5)
+    for ($i = 0; $i -lt $Tries; $i++) {
+        & adb @Cmd | Out-Null
+        if ($LASTEXITCODE -eq 0) { return $true }
+        Start-Sleep -Seconds 2
+        & adb start-server | Out-Null
+        Start-Sleep -Seconds 3
+    }
+    return $false
+}
+
+
 $pc = Join-Path (Split-Path -Parent $PSScriptRoot) "MusicFile"
 $phone = "/sdcard/Music/MusicFile"
 $legacy = "/sdcard/MusicFile"
@@ -78,8 +92,7 @@ if ($pull.Count) {
         $rel = $phoneMap[$k]
         $dest = Join-Path $pc $rel
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
-        adb pull "$phone/$rel" "$dest" | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "从手机拉取失败：$rel" }
+        if (-not (Adb-Retry @("pull", "$phone/$rel", "$dest"))) { throw "从手机拉取失败：$rel" }
     }
 }
 
@@ -99,8 +112,7 @@ if ($push.Count) {
     foreach ($k in $push) {
         $rel = $pcMap[$k]
         $remote = $rel.Replace([IO.Path]::DirectorySeparatorChar, '/')
-        adb push (Join-Path $pc $rel) "$phone/$remote" | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "推送到手机失败：$remote" }
+        if (-not (Adb-Retry @("push", (Join-Path $pc $rel), "$phone/$remote"))) { throw "推送到手机失败：$remote" }
     }
 } else {
     Write-Host "两端内容一致，跳过重复传输。"
@@ -149,8 +161,7 @@ function Sync-UserProfiles {
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
                 $staging = Join-Path $tmp ("pull-" + $i + ".bin")
                 $i++
-                adb pull "$rf" "$staging" | Out-Null
-                if ($LASTEXITCODE -ne 0) { throw "从手机拉取用户数据失败：$rel" }
+                if (-not (Adb-Retry @("pull", "$rf", "$staging"))) { throw "从手机拉取用户数据失败：$rel" }
                 Move-Item -LiteralPath $staging -Destination $dest -Force
             }
         }
@@ -199,8 +210,7 @@ function Sync-UserProfiles {
                 $tempPush = Join-Path (Join-Path $tmp $user) "merged-profile.push.json"
                 [IO.File]::WriteAllBytes($tempPush, $merged)
                 adb shell "mkdir -p $phoneUser/$user" | Out-Null
-                adb push $tempPush "$phoneUser/$user/profile.json" | Out-Null
-                if ($LASTEXITCODE -ne 0) { throw "推送用户「$user」的数据失败。" }
+                if (-not (Adb-Retry @("push", $tempPush, "$phoneUser/$user/profile.json"))) { throw "推送用户「$user」的数据失败。" }
                 $pushWrites++
             }
 
