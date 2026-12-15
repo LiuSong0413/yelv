@@ -106,6 +106,9 @@ class PlayerViewModel @Inject constructor(
     private var tickCount = 0
 
     private var lastErrorToastAt = 0L
+    private var shownPlaying = false
+    private var shownPlayingUntil = 0L
+    private var playGeneration = 0
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -209,6 +212,15 @@ class PlayerViewModel @Inject constructor(
         }
         if (wasPlaying && !c.isPlaying) saveSession()
         wasPlaying = c.isPlaying
+        val actualPlaying = c.isPlaying ||
+            (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)
+        val now = android.os.SystemClock.elapsedRealtime()
+        val displayedPlaying = if (now < shownPlayingUntil && actualPlaying != shownPlaying) {
+            shownPlaying
+        } else {
+            shownPlayingUntil = 0L
+            actualPlaying
+        }
         val count = c.mediaItemCount
         if (queueDirty || cachedQueue.size != count) {
             cachedQueue = (0 until count).map { i ->
@@ -220,7 +232,7 @@ class PlayerViewModel @Inject constructor(
         _state.value = PlayerUiState(
             song = song,
             track = song?.toTrack() ?: item?.toTrack(),
-            isPlaying = c.isPlaying,
+            isPlaying = displayedPlaying,
             positionMs = c.currentPosition.coerceAtLeast(0),
             durationMs = c.duration.coerceAtLeast(0),
             shuffle = c.shuffleModeEnabled,
@@ -315,15 +327,46 @@ class PlayerViewModel @Inject constructor(
 
     fun togglePlayPause() {
         val c = controller ?: return
-        if (c.playbackState == Player.STATE_IDLE && c.mediaItemCount > 0) c.prepare()
-        if (c.playbackState == Player.STATE_ENDED && c.mediaItemCount > 0) {
-            c.seekTo(c.currentMediaItemIndex.coerceAtLeast(0), 0)
+        if (c.mediaItemCount == 0) return
+        // Follow the icon the user tapped. The controller can still report
+        // "wants to play" after a pause or the end of a song, and play() is then a no-op.
+        val next = !_state.value.isPlaying
+        val generation = ++playGeneration
+        shownPlaying = next
+        shownPlayingUntil = android.os.SystemClock.elapsedRealtime() + 1_000
+        _state.update { it.copy(isPlaying = next) }
+        if (next) c.play() else c.pause()
+        viewModelScope.launch {
+            delay(1_000)
+            if (generation != playGeneration) return@launch
+            shownPlayingUntil = 0L
+            syncState()
         }
-        if (c.isPlaying) c.pause() else if (c.mediaItemCount > 0) c.play()
     }
 
     fun next() {
         controller?.seekToNextMediaItem()
+    }
+
+    /** Take these items out of the queue. If one of them is playing, stop instead of jumping ahead. */
+    fun dropFromQueue(mediaIds: Set<String>) {
+        val c = controller ?: return
+        if (mediaIds.isEmpty() || c.mediaItemCount == 0) return
+        val items = (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }
+        val kept = items.filter { it.mediaId !in mediaIds }
+        if (kept.size == items.size) return
+        val current = c.currentMediaItem?.mediaId
+        val keepPlaying = c.isPlaying && current !in mediaIds
+        queueDirty = true
+        if (kept.isEmpty()) {
+            c.stop()
+            c.clearMediaItems()
+            return
+        }
+        val index = kept.indexOfFirst { it.mediaId == current }.coerceAtLeast(0)
+        c.setMediaItems(kept, index, 0)
+        c.prepare()
+        c.playWhenReady = keepPlaying
     }
 
     fun previous() {

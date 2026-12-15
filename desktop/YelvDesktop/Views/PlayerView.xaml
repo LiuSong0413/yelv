@@ -55,16 +55,19 @@
                                MaxWidth="320" Foreground="{StaticResource TextTertiaryBrush}"/>
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center">
-                    <ToggleButton x:Name="Mode0" Style="{StaticResource Chip}" Content="封面" Padding="15,7" FontSize="12"
-                                  Margin="0,0,7,0" Click="OnMode0"/>
-                    <ToggleButton x:Name="Mode1" Style="{StaticResource Chip}" Content="歌词" Padding="15,7" FontSize="12"
-                                  Margin="0,0,7,0" Click="OnMode1"/>
-                    <ToggleButton x:Name="Mode2" Style="{StaticResource Chip}" Content="音浪" Padding="15,7" FontSize="12"
-                                  Margin="0,0,7,0" Click="OnMode2"/>
-                    <ToggleButton x:Name="Mode3" Style="{StaticResource Chip}" Content="沉浸" Padding="15,7" FontSize="12"
-                                  Click="OnMode3"/>
-                </StackPanel>
+                <Border Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#14FFFFFF" CornerRadius="12" Padding="4">
+                    <StackPanel Orientation="Horizontal">
+                        <ToggleButton x:Name="Mode0" Style="{StaticResource Chip}" Content="封面" Padding="16,7" FontSize="12"
+                                      Background="Transparent" Margin="0,0,2,0" Click="OnMode0"/>
+                        <ToggleButton x:Name="Mode1" Style="{StaticResource Chip}" Content="歌词" Padding="16,7" FontSize="12"
+                                      Background="Transparent" Margin="0,0,2,0" Click="OnMode1"/>
+                        <ToggleButton x:Name="Mode2" Style="{StaticResource Chip}" Content="音浪" Padding="16,7" FontSize="12"
+                                      Background="Transparent" Margin="0,0,2,0" Click="OnMode2"/>
+                        <ToggleButton x:Name="Mode3" Style="{StaticResource Chip}" Content="沉浸" Padding="16,7" FontSize="12"
+                                      Background="Transparent" Click="OnMode3"/>
+                    </StackPanel>
+                </Border>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal">
                     <Button Style="{StaticResource BtnIcon}" Width="34" Height="34" ToolTip="睡眠定时" Click="OnTimer">
@@ -86,160 +89,122 @@
             <!-- 舞台 -->
             <Grid Grid.Row="1" Margin="0,10,0,0">
                 <!-- 封面 -->
-                <Grid x:Name="CoverStage">
+                <Grid x:Name="CoverStage" ClipToBounds="True">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
                     <Image x:Name="CoverGlow" Stretch="UniformToFill" Opacity="0.30" Visibility="Collapsed">
                         <Image.Effect>
                             <BlurEffect Radius="96"/>
                         </Image.Effect>
                     </Image>
-                    <Border x:Name="CoverHalo" Width="820" Height="820" CornerRadius="410"
+                    <Border x:Name="CoverHalo" Width="640" Height="640" CornerRadius="320"
                             HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Border Width="380" Height="380" CornerRadius="16">
+                    <Viewbox Grid.Row="0" Stretch="Uniform" MaxWidth="420" MaxHeight="420"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,8,0,0">
+                        <Border Width="420" Height="420" CornerRadius="18" BorderBrush="#18FFFFFF" BorderThickness="1">
                             <Border.Effect>
-                                <DropShadowEffect BlurRadius="60" ShadowDepth="18" Opacity="0.55" Color="Black"/>
+                                <DropShadowEffect BlurRadius="48" ShadowDepth="14" Opacity="0.5" Color="Black"/>
                             </Border.Effect>
-                            <ui:CoverImage x:Name="BigCover" Width="380" Height="380" SourceRadius="16"
+                            <ui:CoverImage x:Name="BigCover" Width="420" Height="420" SourceRadius="18"
                                            ui:AsyncArt.Song="{Binding Current}" ui:AsyncArt.DecodePx="900">
-                                <ui:Icon Data="{StaticResource Ico.Album}" Width="90" Height="90"
+                                <ui:Icon Data="{StaticResource Ico.Album}" Width="88" Height="88"
                                          Foreground="#33FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </ui:CoverImage>
                         </Border>
-                        <TextBlock Text="{Binding Current.Title, FallbackValue=未在播放}" Style="{StaticResource T.Page}"
-                                   TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="760" Margin="0,26,0,0"/>
-                        <TextBlock Text="{Binding Current.Artist}" Style="{StaticResource T.Sub}" FontSize="14.5"
-                                   HorizontalAlignment="Center" Margin="0,7,0,0"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
-                            <Button Style="{StaticResource BtnIcon}" Width="42" Height="42" ToolTip="不喜欢"
-                                    Command="{Binding ToggleDislikeCommand}" CommandParameter="{Binding Current}"
-                                    Foreground="{Binding IsDisliked, Converter={x:Static local:AccentWhenTrueConverter.Instance}, ConverterParameter=DangerBrush}">
-                                <ui:Icon Data="{Binding IsDisliked, Converter={x:Static local:ThumbIconConverter.Instance}}"
-                                         Width="20" Height="20"/>
-                            </Button>
-                            <Button Style="{StaticResource BtnIcon}" Width="42" Height="42" Margin="8,0,0,0" ToolTip="收藏"
-                                    Command="{Binding ToggleFavoriteCommand}" CommandParameter="{Binding Current}"
-                                    Foreground="{Binding IsFavorite, Converter={x:Static local:AccentWhenTrueConverter.Instance}}">
-                                <ui:Icon Data="{Binding IsFavorite, Converter={x:Static local:HeartIconConverter.Instance}}"
-                                         Width="20" Height="20"/>
-                            </Button>
-                        </StackPanel>
+                    </Viewbox>
+                    <StackPanel Grid.Row="1" HorizontalAlignment="Center" Margin="0,16,0,4">
+                        <TextBlock Text="{Binding Current.Title, FallbackValue=未在播放}" FontSize="32" FontWeight="Black"
+                                   Foreground="White" TextAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   MaxWidth="760"/>
+                        <TextBlock Text="{Binding Current.Artist}" FontSize="15" FontWeight="Bold"
+                                   Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                        <TextBlock Text="{Binding Current.Album}" FontSize="13" HorizontalAlignment="Center"
+                                   Foreground="{StaticResource TextTertiaryBrush}" Margin="0,3,0,0"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="640"/>
+                        <TextBlock x:Name="CoverMeta" FontSize="12" HorizontalAlignment="Center"
+                                   Foreground="{StaticResource TextTertiaryBrush}" Margin="0,8,0,0"/>
+                        <Border Background="#14FFFFFF" CornerRadius="24" Padding="8,4" HorizontalAlignment="Center" Margin="0,12,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource BtnIcon}" Width="40" Height="40" ToolTip="不喜欢"
+                                        Command="{Binding ToggleDislikeCommand}" CommandParameter="{Binding Current}"
+                                        Foreground="{Binding IsDisliked, Converter={x:Static local:AccentWhenTrueConverter.Instance}, ConverterParameter=DangerBrush}">
+                                    <ui:Icon Data="{Binding IsDisliked, Converter={x:Static local:ThumbIconConverter.Instance}}"
+                                             Width="20" Height="20"/>
+                                </Button>
+                                <Button Style="{StaticResource BtnIcon}" Width="40" Height="40" Margin="4,0,0,0" ToolTip="收藏"
+                                        Command="{Binding ToggleFavoriteCommand}" CommandParameter="{Binding Current}"
+                                        Foreground="{Binding IsFavorite, Converter={x:Static local:AccentWhenTrueConverter.Instance}}">
+                                    <ui:Icon Data="{Binding IsFavorite, Converter={x:Static local:HeartIconConverter.Instance}}"
+                                             Width="20" Height="20"/>
+                                </Button>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </Grid>
 
                 <!-- 歌词 -->
                 <Grid x:Name="LyricsStage" Visibility="Collapsed">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="330"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,26,0">
-                        <Border Width="300" Height="300" CornerRadius="14">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="44" ShadowDepth="12" Opacity="0.5" Color="Black"/>
-                            </Border.Effect>
-                            <ui:CoverImage x:Name="LyricsCover" Width="300" Height="300" SourceRadius="14"
-                                           ui:AsyncArt.Song="{Binding Current}" ui:AsyncArt.DecodePx="600"/>
-                        </Border>
-                        <TextBlock Text="{Binding Current.Title, FallbackValue=未在播放}" Style="{StaticResource T.H1}"
-                                   Margin="0,22,0,0" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding Current.Artist}" Style="{StaticResource T.Sub}" Margin="0,5,0,0"/>
-                    </StackPanel>
-                    <ctl:LyricsControl x:Name="LyricsBody" Grid.Column="1" Lines="{Binding Lyrics}"
+                    <ctl:LyricsControl x:Name="LyricsBody" Lines="{Binding Lyrics}" Margin="120,8,120,88"
                                        PositionMs="{Binding PositionMs}" Accent="{DynamicResource AccentBrush}">
                         <ctl:LyricsControl.OpacityMask>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                 <GradientStop Color="#00000000" Offset="0"/>
-                                <GradientStop Color="#FF000000" Offset="0.14"/>
-                                <GradientStop Color="#FF000000" Offset="0.84"/>
+                                <GradientStop Color="#FF000000" Offset="0.12"/>
+                                <GradientStop Color="#FF000000" Offset="0.82"/>
                                 <GradientStop Color="#00000000" Offset="1"/>
                             </LinearGradientBrush>
                         </ctl:LyricsControl.OpacityMask>
                     </ctl:LyricsControl>
+                    <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="4,0,0,4"
+                            Background="#1AFFFFFF" CornerRadius="16" Padding="10,8">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:CoverImage Width="56" Height="56" SourceRadius="8"
+                                           ui:AsyncArt.Song="{Binding Current}" ui:AsyncArt.DecodePx="160"/>
+                            <StackPanel Margin="12,0,8,0" VerticalAlignment="Center" MaxWidth="280">
+                                <TextBlock Text="{Binding Current.Title, FallbackValue=未在播放}" FontWeight="Bold" FontSize="14"
+                                           Foreground="White" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Current.Artist}" FontSize="12" Margin="0,2,0,0"
+                                           Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </Grid>
 
                 <!-- 音浪 -->
                 <Grid x:Name="WaveStage" Visibility="Collapsed">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="330"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,26,0">
-                        <Border Width="300" Height="300" CornerRadius="14">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="44" ShadowDepth="12" Opacity="0.5" Color="Black"/>
-                            </Border.Effect>
-                            <ui:CoverImage x:Name="WaveCover" Width="300" Height="300" SourceRadius="14"
-                                           ui:AsyncArt.Song="{Binding Current}" ui:AsyncArt.DecodePx="600"/>
-                        </Border>
-                        <TextBlock Text="{Binding Current.Title, FallbackValue=未在播放}" Style="{StaticResource T.H1}"
-                                   Margin="0,22,0,0" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding Current.Artist}" Style="{StaticResource T.Sub}" Margin="0,5,0,0"/>
-                    </StackPanel>
-                    <Grid Grid.Column="1">
-                        <ctl:WaveControl x:Name="WaveBody" Playing="{Binding IsPlaying}" Accent="{DynamicResource AccentBrush}"/>
-                    </Grid>
+                    <ctl:WaveControl x:Name="WaveBody" Playing="{Binding IsPlaying}" Accent="{DynamicResource AccentBrush}"
+                                     Margin="40,24,40,96"/>
+                    <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="4,0,0,4"
+                            Background="#1AFFFFFF" CornerRadius="16" Padding="10,8">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:CoverImage Width="56" Height="56" SourceRadius="8"
+                                           ui:AsyncArt.Song="{Binding Current}" ui:AsyncArt.DecodePx="160"/>
+                            <StackPanel Margin="12,0,8,0" VerticalAlignment="Center" MaxWidth="280">
+                                <TextBlock Text="{Binding Current.Title, FallbackValue=未在播放}" FontWeight="Bold" FontSize="14"
+                                           Foreground="White" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Current.Artist}" FontSize="12" Margin="0,2,0,0"
+                                           Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </Grid>
 
                 <!-- 沉浸 -->
                 <Grid x:Name="ImmersiveStage" Visibility="Collapsed">
                     <ctl:LyricsControl x:Name="ImmersiveLyrics" Compact="True" Lines="{Binding Lyrics}"
                                        PositionMs="{Binding PositionMs}" Accent="{DynamicResource AccentBrush}"
-                                       Margin="0,42,0,52"/>
-                    <StackPanel VerticalAlignment="Top" HorizontalAlignment="Left" Margin="6,8,0,0">
-                        <TextBlock Text="{Binding Current.Title, FallbackValue=未在播放}" Style="{StaticResource T.H3}"
-                                   Foreground="#E6FFFFFF"/>
-                        <TextBlock Text="{Binding Current.Artist}" Style="{StaticResource T.Caption}" Margin="0,3,0,0"/>
+                                       Margin="80,12,80,110"/>
+                    <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,8">
+                        <TextBlock Text="{Binding Current.Title, FallbackValue=未在播放}" FontSize="22" FontWeight="Bold"
+                                   Foreground="White" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="720"/>
+                        <TextBlock Text="{Binding Current.Artist}" FontSize="13" Margin="0,4,0,0" TextAlignment="Center"
+                                   Foreground="#B3FFFFFF"/>
                     </StackPanel>
                 </Grid>
             </Grid>
         </Grid>
-
-        <!-- 右侧面板：播放队列 -->
-        <Border x:Name="QueuePanel" Width="340" HorizontalAlignment="Right" Margin="0,92,0,0" Background="#FF161616"
-                BorderBrush="#1AFFFFFF" BorderThickness="1,0,0,0" Visibility="Collapsed">
-            <Grid Margin="20,16,14,16">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-                <Grid>
-                    <TextBlock Text="播放队列" Style="{StaticResource T.H2}"/>
-                    <Button Style="{StaticResource BtnIcon}" Width="30" Height="30" HorizontalAlignment="Right"
-                            Click="OnClosePanel">
-                        <ui:Icon Data="{StaticResource Ico.Close}" Width="16" Height="16"/>
-                    </Button>
-                </Grid>
-                <ListBox x:Name="QueueList" Grid.Row="1" Margin="0,12,0,0" Background="Transparent">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Height="52">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="Bold"
-                                               TextTrimming="CharacterEllipsis">
-                                        <TextBlock.Foreground>
-                                            <MultiBinding Converter="{x:Static local:TitleBrushConverter.Instance}">
-                                                <Binding/>
-                                                <Binding Path="DataContext.Current" RelativeSource="{RelativeSource AncestorType=Window}"/>
-                                            </MultiBinding>
-                                        </TextBlock.Foreground>
-                                    </TextBlock>
-                                    <TextBlock Text="{Binding Artist}" Style="{StaticResource T.Caption}" Margin="0,2,0,0"
-                                               TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                </StackPanel>
-                                <Button Grid.Column="1" Style="{StaticResource BtnIcon}" Width="28" Height="28"
-                                        Click="OnQueueRemove">
-                                    <ui:Icon Data="{StaticResource Ico.Close}" Width="14" Height="14"/>
-                                </Button>
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </Grid>
-        </Border>
 
         <!-- 右侧面板：歌曲信息 -->
         <Border x:Name="InfoPanel" Width="360" HorizontalAlignment="Right" Margin="0,92,0,0" Background="#FF161616"

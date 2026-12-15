@@ -32,13 +32,12 @@ public partial class PlayerView : UserControl
                 Dispatcher.BeginInvoke(ApplyMode);
             if (e.PropertyName is nameof(MainVm.Current) or "")
                 Dispatcher.BeginInvoke(OnCurrentChanged);
-            if (e.PropertyName is nameof(MainVm.QueueOpen) or nameof(MainVm.InfoOpen) or "")
+            if (e.PropertyName is nameof(MainVm.InfoOpen) or "")
                 Dispatcher.BeginInvoke(ApplyPanels);
             if (e.PropertyName is nameof(MainVm.IsFavorite) or nameof(MainVm.IsDisliked) or "")
                 Dispatcher.BeginInvoke(ApplyMode);
         };
         vm.Wave.Published += levels => Dispatcher.BeginInvoke(() => WaveBody.Levels = levels);
-        QueueList.ItemsSource = vm.QueueView;
         OnCurrentChanged();
         ApplyMode();
         ApplyPanels();
@@ -54,6 +53,12 @@ public partial class PlayerView : UserControl
         CoverGlow.Source = art;
         var tint = song == null ? vm.AccentColor : Palette.Of(song, vm.Lib.SidecarDir);
         Backdrop.Tint = tint;
+        var bits = new List<string>();
+        if (song is { Year: > 0 }) bits.Add(song.Year.ToString());
+        if (!string.IsNullOrWhiteSpace(song?.Genre)) bits.Add(song.Genre);
+        if (song is { DurationMs: > 0 }) bits.Add(Format.Duration(song.DurationMs));
+        CoverMeta.Text = string.Join("   ·   ", bits);
+        CoverMeta.Visibility = bits.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         var halo = new RadialGradientBrush
         {
             Center = new Point(0.5, 0.5),
@@ -93,7 +98,6 @@ public partial class PlayerView : UserControl
     {
         var vm = Vm;
         if (vm == null) return;
-        QueuePanel.Visibility = vm.QueueOpen ? Visibility.Visible : Visibility.Collapsed;
         InfoPanel.Visibility = vm.InfoOpen ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -105,6 +109,17 @@ public partial class PlayerView : UserControl
             InfoBody.Children.Add(Text("没有正在播放的歌曲", 13, "TextSecondaryBrush"));
             return;
         }
+        var cover = new CoverImage
+        {
+            Width = 84,
+            Height = 84,
+            SourceRadius = new CornerRadius(12),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 6, 0, 16),
+        };
+        AsyncArt.SetSong(cover, s);
+        AsyncArt.SetDecodePx(cover, 220);
+        InfoBody.Children.Add(cover);
         InfoBody.Children.Add(Text(s.Title, 19, "TextPrimaryBrush", FontWeights.Bold));
         InfoBody.Children.Add(Text(s.Artist + (s.Album.Length > 0 ? " · " + s.Album : ""), 13, "TextSecondaryBrush", margin: new Thickness(0, 4, 0, 16)));
 
@@ -178,7 +193,6 @@ public partial class PlayerView : UserControl
     void OnMode2(object sender, RoutedEventArgs e) => Vm?.SetModeCommand.Execute("2");
     void OnMode3(object sender, RoutedEventArgs e) => Vm?.SetModeCommand.Execute("3");
 
-    void OnClosePanel(object sender, RoutedEventArgs e) => Vm?.ToggleQueueCommand.Execute(null);
     void OnCloseInfo(object sender, RoutedEventArgs e) => Vm?.ToggleInfoPanelCommand.Execute(null);
 
     void OnTimer(object sender, RoutedEventArgs e)
@@ -193,16 +207,4 @@ public partial class PlayerView : UserControl
         Dialogs.Info(owner, "睡眠定时", minutes <= 0 ? "已取消睡眠定时。" : $"将在 {minutes} 分钟后暂停播放。");
     }
 
-    void OnQueueRemove(object sender, RoutedEventArgs e)
-    {
-        var vm = Vm;
-        if (vm == null || sender is not Button btn) return;
-        DependencyObject? node = btn;
-        while (node != null && node is not ListBoxItem) node = VisualTreeHelper.GetParent(node);
-        if (node is not ListBoxItem item) return;
-        var index = QueueList.ItemContainerGenerator.IndexFromContainer(item);
-        vm.Player.RemoveFromQueue(index);
-        vm.QueueView.Clear();
-        foreach (var s in vm.Player.Queue) vm.QueueView.Add(s);
-    }
 }

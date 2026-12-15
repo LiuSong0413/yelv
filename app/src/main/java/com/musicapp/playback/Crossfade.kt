@@ -31,8 +31,23 @@ class CrossfadeController(
     fun start() {
         main.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && crossfadeMs > 0 && allowFade()) {
+                val auto = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                if (auto && crossfadeMs > 0 && allowFade()) {
                     fadeIn()
+                } else if (fadingOut) {
+                    fadingOut = false
+                    if (allowFade()) main.volume = 1f
+                }
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                // The last song fades to silence and then ends. Without a following
+                // track nothing fades back in, so the next play press stays mute.
+                if (playbackState == Player.STATE_ENDED) {
+                    fadingOut = false
+                    fadeJob?.cancel()
+                    if (allowFade()) main.volume = 1f
                 }
             }
         })
@@ -151,5 +166,21 @@ class FadeAwarePlayer(
     override fun pause() {
         crossfade.cancel()
         super.pause()
+    }
+
+    override fun play() {
+        // Pause and natural end both leave playWhenReady set, or the fade at 0.
+        // A plain play() then changes nothing the listener can see.
+        crossfade.cancel()
+        if (playbackState == Player.STATE_IDLE && mediaItemCount > 0) prepare()
+        if (playbackState == Player.STATE_ENDED && mediaItemCount > 0) {
+            seekTo(currentMediaItemIndex.coerceAtLeast(0), 0L)
+        }
+        val stuck = playWhenReady && !isPlaying &&
+            playbackState != Player.STATE_BUFFERING &&
+            playbackState != Player.STATE_IDLE &&
+            playbackState != Player.STATE_ENDED
+        if (stuck) super.setPlayWhenReady(false)
+        super.play()
     }
 }

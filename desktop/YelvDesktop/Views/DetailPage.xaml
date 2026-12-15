@@ -54,6 +54,10 @@
                             <TextBlock Text="随机播放" Margin="9,0,0,0" VerticalAlignment="Center" FontWeight="Bold" FontSize="14"/>
                         </StackPanel>
                     </Button>
+                    <Button x:Name="DeleteAllButton" Style="{StaticResource BtnSecondary}" Margin="12,0,0,0"
+                            Click="OnDeleteAll" Padding="22,12" Visibility="Collapsed" ToolTip="从电脑删除这些文件，下次同步时手机也会删除">
+                        <TextBlock Text="删除全部" VerticalAlignment="Center" FontWeight="Bold" FontSize="14" Foreground="#FFE91429"/>
+                    </Button>
                 </StackPanel>
 
                 <Grid Margin="0,34,0,8">

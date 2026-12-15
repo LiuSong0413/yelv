@@ -227,6 +227,55 @@
             <Grid Grid.Column="1" Background="{StaticResource BgBrush}">
                 <ContentControl x:Name="Host"/>
                 <v:PlayerView x:Name="PlayerPage" Visibility="Collapsed"/>
+                <Border x:Name="QueuePanel" Width="340" HorizontalAlignment="Right" Background="#FF161616"
+                        BorderBrush="#1AFFFFFF" BorderThickness="1,0,0,0" Visibility="Collapsed" Panel.ZIndex="2">
+                    <Grid Margin="20,16,14,16">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <TextBlock Text="播放队列" Style="{StaticResource T.H2}"/>
+                            <Button Style="{StaticResource BtnIcon}" Width="30" Height="30" HorizontalAlignment="Right"
+                                    Click="OnCloseQueue">
+                                <ui:Icon Data="{StaticResource Ico.Close}" Width="16" Height="16"/>
+                            </Button>
+                        </Grid>
+                        <ListBox x:Name="QueueList" Grid.Row="1" Margin="0,12,0,0" Background="Transparent"
+                                 PreviewMouseLeftButtonUp="OnQueuePlay">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Height="58">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ui:CoverImage Width="42" Height="42" SourceRadius="6" Margin="0,0,10,0"
+                                                       ui:AsyncArt.Song="{Binding}" ui:AsyncArt.DecodePx="120"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="Bold"
+                                                       TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Foreground>
+                                                    <MultiBinding Converter="{x:Static local:TitleBrushConverter.Instance}">
+                                                        <Binding/>
+                                                        <Binding Path="DataContext.Current" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                    </MultiBinding>
+                                                </TextBlock.Foreground>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Artist}" Style="{StaticResource T.Caption}" Margin="0,2,0,0"
+                                                       TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Style="{StaticResource BtnIcon}" Width="28" Height="28"
+                                                Click="OnQueueRemove">
+                                            <ui:Icon Data="{StaticResource Ico.Close}" Width="14" Height="14"/>
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
             </Grid>
         </Grid>
 

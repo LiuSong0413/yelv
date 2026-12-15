@@ -153,7 +153,7 @@ public sealed class LyricsControl : FrameworkElement
 
     double SizeFor(int i, int active)
     {
-        var baseSize = Compact ? 22.0 : 32.0;
+        var baseSize = Compact ? 26.0 : 38.0;
         if (i == active) return baseSize;
         var d = Math.Abs(i - active);
         return d switch { 1 => baseSize * 0.64, 2 => baseSize * 0.56, _ => baseSize * 0.5 };

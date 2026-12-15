@@ -190,6 +190,20 @@ public sealed class AudioPlayer : IDisposable
         StateChanged?.Invoke();
     }
 
+    /// <summary>Jump to a row in the current queue and start it. The same song, already loaded, just resumes.</summary>
+    public void PlayAt(int index)
+    {
+        if (index < 0 || index >= Queue.Count) return;
+        if (index == Index && _out != null)
+        {
+            if (!IsPlaying) Play();
+            return;
+        }
+        Index = index;
+        LoadCurrent();
+        Play();
+    }
+
     public void Pause()
     {
         _out?.Pause();
@@ -249,6 +263,37 @@ public sealed class AudioPlayer : IDisposable
         }
         LoadCurrent();
         Play();
+    }
+
+    /// 从队列拿掉这些歌。正在放的如果被拿掉，就停在剩下的第一首，不再自动播。
+    public void DropIds(ISet<string> ids)
+    {
+        if (ids.Count == 0 || Queue.Count == 0) return;
+        var keep = Queue.Where(s => !ids.Contains(s.Id)).ToList();
+        if (keep.Count == Queue.Count) return;
+        var currentId = Current?.Id;
+        var wasPlayingRemoved = IsPlaying && currentId != null && ids.Contains(currentId);
+        CommitListen();
+        Queue = keep;
+        if (keep.Count == 0)
+        {
+            Index = -1;
+            _listenFor = null;
+            StopStream();
+            TrackChanged?.Invoke();
+            StateChanged?.Invoke();
+            return;
+        }
+        if (currentId != null && keep.Any(s => s.Id == currentId))
+        {
+            Index = keep.FindIndex(s => s.Id == currentId);
+            RebuildShuffle();
+            StateChanged?.Invoke();
+            return;
+        }
+        Index = 0;
+        LoadCurrent();
+        if (wasPlayingRemoved) Pause();
     }
 
     public void Previous()

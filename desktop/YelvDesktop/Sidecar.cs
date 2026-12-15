@@ -36,6 +36,38 @@ public static class Sidecar
         return null;
     }
 
+    /// 这首歌自己的文件：音频，以及同名歌词、简介、封面。不包含艺人照片和文件夹封面。
+    public static List<string> OwnedFiles(string audioPath)
+    {
+        var found = new List<string>();
+        if (File.Exists(audioPath)) found.Add(audioPath);
+        var baseName = Path.GetFileNameWithoutExtension(audioPath);
+        var dirs = new List<string>();
+        var parent = Path.GetDirectoryName(audioPath);
+        if (!string.IsNullOrEmpty(parent)) dirs.Add(parent);
+        var root = string.IsNullOrEmpty(parent) ? null : Path.GetDirectoryName(parent);
+        if (!string.IsNullOrEmpty(root))
+        {
+            dirs.Add(root);
+            dirs.Add(Path.Combine(root, Lyrics));
+            dirs.Add(Path.Combine(root, Covers));
+            dirs.Add(Path.Combine(root, Info));
+        }
+        var names = new List<string> { baseName + ".lrc", baseName + ".zh.lrc", baseName + ".tr.lrc", baseName + ".info.json" };
+        foreach (var ext in new[] { "jpg", "jpeg", "png", "webp" }) names.Add(baseName + "." + ext);
+        foreach (var dir in dirs.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            foreach (var name in names)
+            {
+                var path = Path.Combine(dir, name);
+                if (!File.Exists(path)) continue;
+                if (found.Any(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase))) continue;
+                found.Add(path);
+            }
+        }
+        return found;
+    }
+
     public static string? InfoFile(string audioPath, string sidecarDir)
     {
         var b = Path.GetFileNameWithoutExtension(audioPath);

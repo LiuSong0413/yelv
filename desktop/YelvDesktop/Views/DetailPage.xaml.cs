@@ -143,6 +143,8 @@ public partial class DetailPage : UserControl
                 break;
         }
 
+        DeleteAllButton.Visibility = vm.Page == Page.Dislike && Songs().Count > 0
+            ? Visibility.Visible : Visibility.Collapsed;
         TitleText.Text = title;
         SubText.Text = sub;
         KindText.Text = kind;
@@ -171,4 +173,5 @@ public partial class DetailPage : UserControl
 
     void OnPlayAll(object sender, RoutedEventArgs e) => Vm?.PlaySongs(Songs(), sequential: true);
     void OnShuffle(object sender, RoutedEventArgs e) => Vm?.PlayShuffled(Songs());
+    void OnDeleteAll(object sender, RoutedEventArgs e) => Vm?.DeleteDislikedCommand.Execute(null);
 }

@@ -162,6 +162,17 @@ class PlaylistRepository @Inject constructor(
             }
         }
 
+    /** Drop every local trace of these songs and tell the other device they are no longer disliked. */
+    suspend fun purgeDeleted(mediaIds: Collection<String>) {
+        if (mediaIds.isEmpty()) return
+        val now = System.currentTimeMillis()
+        for (id in mediaIds) {
+            sync.onDislikeChanged(id, disliked = false, at = now)
+            purgeMedia(id)
+        }
+        sync.requestExport()
+    }
+
     suspend fun purgeMedia(mediaId: String) {
         db.favoriteDao().purgeMedia(mediaId)
         db.dislikeDao().remove(mediaId)

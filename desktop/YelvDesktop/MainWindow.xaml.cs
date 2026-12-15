@@ -49,6 +49,7 @@ public partial class MainWindow : Window
                 Dispatcher.BeginInvoke(RebuildSidebar);
         };
         vm.State.Changed += () => Dispatcher.BeginInvoke(RebuildSidebar);
+        QueueList.ItemsSource = vm.QueueView;
         RebuildSidebar();
         ShowPage(vm);
     }
@@ -85,10 +86,16 @@ public partial class MainWindow : Window
             Host.Content = PageFor(vm.Page);
 
         var playerOpen = vm.PlayerOpen;
+        var playerWasOpen = PlayerPage.Visibility == Visibility.Visible;
         Host.Visibility = playerOpen ? Visibility.Collapsed : Visibility.Visible;
         PlayerPage.Visibility = playerOpen ? Visibility.Visible : Visibility.Collapsed;
-        if (playerOpen) FadeIn(PlayerPage);
-        else FadeIn(Host);
+        QueuePanel.Visibility = vm.QueueOpen ? Visibility.Visible : Visibility.Collapsed;
+        QueuePanel.Margin = new Thickness(0, playerOpen ? 92 : 0, 0, 0);
+        if (playerOpen != playerWasOpen)
+        {
+            if (playerOpen) FadeIn(PlayerPage);
+            else FadeIn(Host);
+        }
 
         UpdateNav(vm);
 
@@ -226,11 +233,11 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.Escape:
-                if (vm.PlayerOpen || vm.QueueOpen || vm.InfoOpen)
-                {
-                    vm.ClosePlayerCommand.Execute(null);
-                    e.Handled = true;
-                }
+                if (vm.QueueOpen) vm.ToggleQueueCommand.Execute(null);
+                else if (vm.InfoOpen) vm.ToggleInfoPanelCommand.Execute(null);
+                else if (vm.PlayerOpen) vm.ClosePlayerCommand.Execute(null);
+                else break;
+                e.Handled = true;
                 break;
         }
     }
@@ -282,5 +289,38 @@ public partial class MainWindow : Window
         if (name == null) return;
         Vm?.CreatePlaylistCommand.Execute(name);
         RebuildSidebar();
+    }
+
+    void OnCloseQueue(object sender, RoutedEventArgs e) => Vm?.ToggleQueueCommand.Execute(null);
+
+    void OnQueuePlay(object sender, MouseButtonEventArgs e)
+    {
+        var vm = Vm;
+        if (vm == null) return;
+        DependencyObject? node = e.OriginalSource as DependencyObject;
+        while (node != null && node is not ListBoxItem)
+        {
+            if (node is Button) return;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        if (node is not ListBoxItem item) return;
+        var index = QueueList.ItemContainerGenerator.IndexFromContainer(item);
+        if (index < 0 && item.DataContext is Song song)
+            index = vm.Player.Queue.FindIndex(s => s.Id == song.Id);
+        if (index < 0) return;
+        vm.Player.PlayAt(index);
+    }
+
+    void OnQueueRemove(object sender, RoutedEventArgs e)
+    {
+        var vm = Vm;
+        if (vm == null || sender is not Button btn) return;
+        DependencyObject? node = btn;
+        while (node != null && node is not ListBoxItem) node = VisualTreeHelper.GetParent(node);
+        if (node is not ListBoxItem item) return;
+        var index = QueueList.ItemContainerGenerator.IndexFromContainer(item);
+        vm.Player.RemoveFromQueue(index);
+        vm.QueueView.Clear();
+        foreach (var s in vm.Player.Queue) vm.QueueView.Add(s);
     }
 }

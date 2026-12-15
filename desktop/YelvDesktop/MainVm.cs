@@ -410,14 +410,13 @@ public partial class MainVm : ObservableObject
     [RelayCommand] void ToggleShuffle() => Player.ToggleShuffle();
     [RelayCommand] void CycleRepeat() => Player.CycleRepeat();
     [RelayCommand] void OpenPlayer() { PlayerOpen = true; }
-    [RelayCommand] void ClosePlayer() { PlayerOpen = false; QueueOpen = false; InfoOpen = false; }
+    [RelayCommand] void ClosePlayer() { PlayerOpen = false; InfoOpen = false; }
 
     [RelayCommand]
     void ToggleQueue()
     {
         QueueOpen = !QueueOpen;
         if (QueueOpen) InfoOpen = false;
-        if (QueueOpen) PlayerOpen = true;
     }
 
     [RelayCommand]
@@ -510,6 +509,71 @@ public partial class MainVm : ObservableObject
         var parts = arg.Split('|');
         if (parts.Length < 2) return;
         if (long.TryParse(parts[0], out var id)) State.AddToPlaylist(id, new[] { parts[1] });
+    }
+
+    [RelayCommand]
+    void DeleteDisliked()
+    {
+        var songs = DislikedSongs.ToList();
+        if (songs.Count == 0) return;
+        var owner = Application.Current?.MainWindow;
+        if (!Dialogs.Confirm(owner, "删除全部",
+                $"将不喜欢列表里的 {songs.Count} 首从电脑彻底删除，歌词和封面一并移除。下次同步时，手机会删掉同一份文件。此操作不可恢复。",
+                "删除全部", danger: true)) return;
+        Player.DropIds(songs.Select(s => s.Id).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        var failed = new List<string>();
+        var rels = new List<string>();
+        var purged = new List<string>();
+        foreach (var song in songs)
+        {
+            var songRels = new List<string>();
+            string? error = null;
+            foreach (var path in Sidecar.OwnedFiles(song.Path))
+            {
+                try
+                {
+                    File.Delete(path);
+                    var rel = RelativeLibraryPath(path);
+                    if (rel != null) songRels.Add(rel);
+                }
+                catch (Exception e) { error = e.Message; }
+            }
+            if (error == null)
+            {
+                rels.AddRange(songRels);
+                purged.Add(song.Id);
+            }
+            else failed.Add(song.Title + "：" + error);
+        }
+        RememberRemoved(rels);
+        State.PurgeMany(purged);
+        Refresh();
+        if (failed.Count > 0)
+            Dialogs.Info(owner, "有文件没删掉", string.Join("\n", failed.Take(8)));
+    }
+
+    string? RelativeLibraryPath(string full)
+    {
+        var root = Path.GetFullPath(Lib.Root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var path = Path.GetFullPath(full);
+        var prefix = root + Path.DirectorySeparatorChar;
+        if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var rel = path[prefix.Length..].Replace('\\', '/');
+        if (rel.Length == 0 || rel.Split('/').Any(p => p is "" or "." or "..")) return null;
+        return rel;
+    }
+
+    void RememberRemoved(IEnumerable<string> rels)
+    {
+        var incoming = rels.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (incoming.Count == 0) return;
+        var file = Path.Combine(Lib.Root, ".yelv-sync", "removed.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var existing = File.Exists(file) ? File.ReadAllLines(file) : Array.Empty<string>();
+        var merged = existing.Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#'))
+            .Concat(incoming)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        File.WriteAllLines(file, merged);
     }
 
     [RelayCommand]

@@ -464,7 +464,20 @@ public sealed class StateStore
 
     public void Purge(string id)
     {
-        if (string.IsNullOrEmpty(id)) return;
+        if (PurgeCore(id)) Save();
+    }
+
+    public void PurgeMany(IEnumerable<string> ids)
+    {
+        var changed = false;
+        foreach (var id in ids)
+            if (PurgeCore(id)) changed = true;
+        if (changed) Save();
+    }
+
+    bool PurgeCore(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return false;
         var key = KeyForSongId(id);
         var reference = key != null ? "k:" + key : "l:" + id;
         var at = Now();
@@ -492,7 +505,7 @@ public sealed class StateStore
             playlist.AddedAt.Remove(song);
             playlist.UpdatedAt = at;
         }
-        Save();
+        return true;
     }
 
     // ==================== 歌单 ====================

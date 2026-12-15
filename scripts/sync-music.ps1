@@ -23,6 +23,19 @@ function Adb-Retry {
     return $false
 }
 
+# adb 把进度写在 stderr。$ErrorActionPreference = Stop 时，2>$null 会把这行当成终止错误。
+function Adb-Quiet {
+    param([string[]]$Cmd)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & adb @Cmd 2>&1 | Out-Null
+        return $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
 
 $pc = Join-Path (Split-Path -Parent $PSScriptRoot) "MusicFile"
 $phone = "/sdcard/Music/MusicFile"
@@ -394,6 +407,37 @@ if (Test-Path -LiteralPath $removedList -PathType Leaf) {
         $removedEntries += $rel
     }
 }
+
+# 两端在不喜欢列表里「删除全部」时，把相对路径写进 MusicFile/.yelv-sync/removed.txt。
+# 电脑写电脑的，手机写手机的；这里合并后再从两端一起删掉。
+function Add-RemovalFile([string]$text) {
+    if ([string]::IsNullOrWhiteSpace($text)) { return }
+    foreach ($line in ($text -split "\r?\n")) {
+        $entry = "$line".Trim()
+        if ($entry.Length -eq 0 -or $entry.StartsWith("#")) { continue }
+        $rel = $entry.Replace("\", "/")
+        $segments = $rel -split "/"
+        if ($rel.StartsWith("/") -or $rel -match '^[A-Za-z]:' -or @($segments | Where-Object { $_ -eq "" -or $_ -eq "." -or $_ -eq ".." }).Count -gt 0) {
+            throw "removed.txt 中的路径不合法（必须是 MusicFile 下的相对路径）：$entry"
+        }
+        if ($script:removedEntries -notcontains $rel) { $script:removedEntries += $rel }
+    }
+}
+$removalSnapshots = @()
+$pcRemovedFile = Join-Path $pc ".yelv-sync\removed.txt"
+if (Test-Path -LiteralPath $pcRemovedFile -PathType Leaf) {
+    $pcRemovedText = [IO.File]::ReadAllText($pcRemovedFile)
+    Add-RemovalFile $pcRemovedText
+    $removalSnapshots += @{ Kind = "pc"; Path = $pcRemovedFile; Text = $pcRemovedText }
+}
+$phoneRemovedLocal = Join-Path ([IO.Path]::GetTempPath()) ("yelv-phone-removed-" + [Guid]::NewGuid().ToString("N") + ".txt")
+$phoneRemovedCode = Adb-Quiet @("pull", "$phone/.yelv-sync/removed.txt", $phoneRemovedLocal)
+if ($phoneRemovedCode -eq 0 -and (Test-Path -LiteralPath $phoneRemovedLocal -PathType Leaf)) {
+    $phoneRemovedText = [IO.File]::ReadAllText($phoneRemovedLocal)
+    Add-RemovalFile $phoneRemovedText
+    $removalSnapshots += @{ Kind = "phone"; Path = $phoneRemovedLocal; Text = $phoneRemovedText }
+}
+
 if ($removedEntries.Count) {
     Write-Host ("按 removed-files.txt 清理两端已移除文件（{0} 项）..." -f $removedEntries.Count)
     foreach ($rel in $removedEntries) {
@@ -630,6 +674,28 @@ if ($phoneChanged) {
 
 # 走到这里说明文件补全、reorganize 与用户数据合并写回都已成功，移除清单才作废；
 # 中途任何一步失败都会保留它，下次同步重新执行（删除与 rm -f 都是幂等的）。
+foreach ($snap in $removalSnapshots) {
+    if ($snap.Kind -eq "pc") {
+        if ((Test-Path -LiteralPath $snap.Path) -and ([IO.File]::ReadAllText($snap.Path) -eq $snap.Text)) {
+            Remove-Item -LiteralPath $snap.Path -Force
+            Write-Host "电脑上的删除清单已处理完毕。"
+        } else {
+            Write-Host "电脑上的删除清单在同步期间有新增，已保留，下次同步再处理。"
+        }
+    } else {
+        $nowPath = Join-Path ([IO.Path]::GetTempPath()) ("yelv-phone-removed-now-" + [Guid]::NewGuid().ToString("N") + ".txt")
+        $nowCode = Adb-Quiet @("pull", "$phone/.yelv-sync/removed.txt", $nowPath)
+        $unchanged = $nowCode -eq 0 -and (Test-Path -LiteralPath $nowPath) -and ([IO.File]::ReadAllText($nowPath) -eq $snap.Text)
+        Remove-Item -LiteralPath $snap.Path, $nowPath -Force -ErrorAction SilentlyContinue
+        if ($unchanged) {
+            adb shell "rm -f '$phone/.yelv-sync/removed.txt'" | Out-Null
+            Write-Host "手机上的删除清单已处理完毕。"
+        } else {
+            Write-Host "手机上的删除清单在同步期间有新增，已保留，下次同步再处理。"
+        }
+    }
+}
+
 if ($removedEntries.Count -and (Test-Path -LiteralPath $removedList -PathType Leaf)) {
     $currentHash = (Get-FileHash -LiteralPath $removedList -Algorithm SHA256).Hash
     if ($currentHash -eq $removedHash) {
